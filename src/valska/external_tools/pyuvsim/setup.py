@@ -243,7 +243,7 @@ def prepare_pyuvsim_commands(
     install: PyuvsimInstall,
     config_yaml: Path | str,
 ) -> str:
-    """Sets up the commands to run BayesEoR which will be added to the Slurm script."""
+    """Sets up the commands to run pyuvsim which will be added to the Slurm script."""
 
     # Consider adding config yaml as Path to file,
     # or shell variable such as "$CONFIG_YAML" for sweep operation?

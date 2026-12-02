@@ -113,16 +113,9 @@ class PyuvsimStageType(StageType):
     SIMULATE = Stage(name="simulate", method=simulate_setup)
 
 
-@dataclass
-class PyuvsimRunOptions(RunOptions):
-    beamcheck: bool = True
-    beamcheck_log_suffix: str = ".beamcheck.log"
-    beamcheck_fig_suffix: str = ".beamcheck.png"
-
-
 @dataclass()
 class PyuvsimSubmitPlan(SubmitPlan[RunOptions]):
-    """Resolved paths needed to submit a prepared BayesEoR run."""
+    """Resolved paths needed to submit a prepared pyuvsim run."""
 
     simulate_script: Path = field(init=False)
     beamcheck_script: Path | None = field(init=False)

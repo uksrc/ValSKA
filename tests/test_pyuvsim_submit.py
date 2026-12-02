@@ -2,11 +2,8 @@ import json
 from pathlib import Path
 
 from tests.utils import mock_sbatch, write_pyuvsim_submit_fixture
-from valska.external_tools.common.submit import submit_tool_run
-from valska.external_tools.pyuvsim.submit import (
-    PyuvsimRunOptions,
-    PyuvsimSubmitPlan,
-)
+from valska.external_tools.common.submit import RunOptions, submit_tool_run
+from valska.external_tools.pyuvsim.submit import PyuvsimSubmitPlan
 
 
 def test_submit_pyuvsim_run_exists():
@@ -14,6 +11,16 @@ def test_submit_pyuvsim_run_exists():
     from valska.external_tools.pyuvsim import submit_pyuvsim_run
 
     assert callable(submit_pyuvsim_run)
+
+
+def test_pyuvsim_install_alias():
+    """Test for backwards compatibility"""
+    from valska.external_tools.pyuvsim.runner import (
+        PyuvsimInstall,
+        pyuvsimInstall,
+    )
+
+    assert pyuvsimInstall is PyuvsimInstall
 
 
 def test_submit_all_preserves_stage_order_paths_and_jobs_json(
@@ -36,7 +43,7 @@ def test_submit_all_preserves_stage_order_paths_and_jobs_json(
         run_dir,
         stage_id="all",
         submit_plan=PyuvsimSubmitPlan,
-        options=PyuvsimRunOptions(
+        options=RunOptions(
             sbatch_exe="fake-sbatch",
             dry_run=False,
         ),
@@ -109,7 +116,7 @@ def test_build_submit_plan_resolves_relative_paths(
     write_pyuvsim_submit_fixture(run_dir)
 
     plan = PyuvsimSubmitPlan(
-        run_dir=run_dir, stage_id="simulate", options=PyuvsimRunOptions()
+        run_dir=run_dir, stage_id="simulate", options=RunOptions()
     )
 
     assert plan.simulate_script == (run_dir / "submit_simulate.sh").resolve()
@@ -135,7 +142,7 @@ def test_build_submit_plan_allows_missing_beamcheck(
     )
 
     plan = PyuvsimSubmitPlan(
-        run_dir=run_dir, stage_id="simulate", options=PyuvsimRunOptions()
+        run_dir=run_dir, stage_id="simulate", options=RunOptions()
     )
 
     assert plan.beamcheck_script is None
@@ -165,7 +172,7 @@ def test_submit_all_without_beamcheck_submits_simulate_only(
         run_dir,
         stage_id="all",
         submit_plan=PyuvsimSubmitPlan,
-        options=PyuvsimRunOptions(
+        options=RunOptions(
             sbatch_exe="fake-sbatch",
         ),
     )

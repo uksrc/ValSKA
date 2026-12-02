@@ -13,10 +13,10 @@ from valska.external_tools.bayeseor.submit import (
 )
 from valska.external_tools.common.submit import (
     InvalidArgumentError,
+    RunOptions,
     submit_tool_run,
 )
 from valska.external_tools.pyuvsim.submit import (
-    PyuvsimRunOptions,
     PyuvsimSubmitPlan,
 )
 
@@ -35,7 +35,7 @@ def write_submit_fixture(tool_name, run_dir):
     "tool_name, submit_plan, options_cls, stage_id",
     [
         ("bayeseor", BayesEoRSubmitPlan, BayesEoRRunOptions, "cpu"),
-        ("pyuvsim", PyuvsimSubmitPlan, PyuvsimRunOptions, "simulate"),
+        ("pyuvsim", PyuvsimSubmitPlan, RunOptions, "simulate"),
     ],
 )
 def test_dry_run_does_not_write_jobs_file(
@@ -68,7 +68,7 @@ def test_dry_run_does_not_write_jobs_file(
     "tool_name, submit_plan, options_cls, n_jobs",
     [
         ("bayeseor", BayesEoRSubmitPlan, BayesEoRRunOptions, 3),
-        ("pyuvsim", PyuvsimSubmitPlan, PyuvsimRunOptions, 2),
+        ("pyuvsim", PyuvsimSubmitPlan, RunOptions, 2),
     ],
 )
 def test_submit_all_refuses_duplicate_submission(
@@ -125,7 +125,7 @@ def test_submit_all_refuses_duplicate_submission(
             BayesEoRRunOptions,
             {"hypothesis": "signal_fit"},
         ),
-        ("pyuvsim", PyuvsimSubmitPlan, PyuvsimRunOptions, {}),
+        ("pyuvsim", PyuvsimSubmitPlan, RunOptions, {}),
     ],
 )
 def test_submit_records_common_and_tool_specific_options(
@@ -167,7 +167,7 @@ def test_submit_records_common_and_tool_specific_options(
             ["cpu", "gpu"],
             [1, 1],
         ),
-        ("pyuvsim", PyuvsimSubmitPlan, PyuvsimRunOptions, ["simulate"], [2]),
+        ("pyuvsim", PyuvsimSubmitPlan, RunOptions, ["simulate"], [2]),
     ],
 )
 def test_history_entries_do_not_accumulate_previous_jobs(
@@ -216,7 +216,7 @@ def test_history_entries_do_not_accumulate_previous_jobs(
     "tool_name, submit_plan, options_cls, stage_id",
     [
         ("bayeseor", BayesEoRSubmitPlan, BayesEoRRunOptions, "cpu"),
-        ("pyuvsim", PyuvsimSubmitPlan, PyuvsimRunOptions, "simulate"),
+        ("pyuvsim", PyuvsimSubmitPlan, RunOptions, "simulate"),
     ],
 )
 def test_force_allows_resubmission_and_appends_history(
@@ -272,7 +272,7 @@ def test_force_allows_resubmission_and_appends_history(
             BayesEoRSubmitPlan,
             BayesEoRRunOptions,
         ),
-        ("pyuvsim", PyuvsimSubmitPlan, PyuvsimRunOptions),
+        ("pyuvsim", PyuvsimSubmitPlan, RunOptions),
     ],
 )
 def test_submit_invalid_stage_raises(
@@ -302,7 +302,7 @@ def test_submit_invalid_stage_raises(
             BayesEoRSubmitPlan,
             BayesEoRRunOptions,
         ),
-        ("pyuvsim", PyuvsimSubmitPlan, PyuvsimRunOptions),
+        ("pyuvsim", PyuvsimSubmitPlan, RunOptions),
     ],
 )
 def test_manifest_record_name_is_rejected(

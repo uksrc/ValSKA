@@ -10,13 +10,13 @@ from typing import Any
 
 from valska.external_tools.common.submit import (
     InvalidArgumentError,
+    RunOptions,
     SbatchError,
     SubmissionError,
     submit_tool_run,
 )
 from valska.external_tools.common.utils import utc_now_compact
 from valska.external_tools.pyuvsim.submit import (
-    PyuvsimRunOptions,
     PyuvsimSubmitPlan,
 )
 
@@ -318,7 +318,7 @@ def main(argv: list[str] | None = None) -> int:
             run_dir,
             stage_id=args.stage,
             submit_plan=PyuvsimSubmitPlan,
-            options=PyuvsimRunOptions(
+            options=RunOptions(
                 sbatch_exe=sbatch_exe,
                 dry_run=args.dry_run,
                 force=force,
