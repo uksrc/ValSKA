@@ -3,8 +3,6 @@ from pathlib import Path
 import pytest
 
 from tests.constants import EOR_PS, NOISE_RATIO
-
-# from tests.test_pyuvsim_slurm import _render_script
 from valska.external_tools.bayeseor.bayeseor_direct_plotting import (
     BeamAnalysisPlotter,
 )

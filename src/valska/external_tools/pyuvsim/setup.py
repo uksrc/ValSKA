@@ -229,7 +229,6 @@ def _write_simulation(
             run_dir=run_dir,
             slurm=slurm_cpu,
             mode="cpu",
-            # postprocess_runner=postprocess_runner,
             postprocess_commands=postprocess_commands,
             tool_name=TOOL_NAME,
         ),
@@ -295,7 +294,7 @@ def prepare_pyuvsim_run(
     make_beam_check: bool = False,
     hours_each_side: float | None = None,
     step_seconds: float | None = None,
-    beamcheck_runner: CondaRunner | ContainerRunner = CondaRunner("", ""),
+    beamcheck_runner: CondaRunner | ContainerRunner | None = None,
 ) -> dict[str, Path]:
     """
     Prepare a pyuvsim run directory containing a single simulation-stage artefact set.
@@ -433,9 +432,15 @@ def prepare_pyuvsim_run(
         beamcheck_log_suffix = ".log"
         beamcheck_fig_suffix = ".png"
 
+        # Workaround whilst beamcheck is not a stage
+        if beamcheck_runner is None:
+            beamcheck_prefix = ""
+        else:
+            beamcheck_prefix = beamcheck_runner.bash_prefix
+
         # Postprocessing command to run beam diagnostics
         postprocess_cmd = (
-            f"{beamcheck_runner.bash_prefix}\n"
+            f"{beamcheck_prefix}\n"
             f'valska.beam_metrics "{beamcheck_uvh5}" '
             f'"{outputs["obsparam_beamcheck_yaml"]}" '
             f'--log-suffix "{beamcheck_log_suffix}" '
@@ -450,7 +455,6 @@ def prepare_pyuvsim_run(
             runner=runner,
             install=install,
             slurm_cpu=slurm_cpu,
-            # postprocess_runner=beamcheck_runner,
             postprocess_commands=postprocess_cmd,
         )
 

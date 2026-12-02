@@ -19,3 +19,7 @@ class PyuvsimInstall(ToolInstall):
     install_path: Path = Path()
     run_module: str = "pyuvsim.uvsim"
     run_function: str = "run_uvsim"
+
+
+# Backwards compatibility alias
+pyuvsimInstall = PyuvsimInstall

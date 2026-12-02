@@ -17,10 +17,6 @@ from valska.external_tools.common.submit import (
 from valska.external_tools.common.utils import utc_now_compact
 from valska.external_tools.pyuvsim.submit import (
     PyuvsimRunOptions,
-    #     InvalidArgumentError,
-    #     SbatchError,
-    #     SubmissionError,
-    #     submit_pyuvsim_run,
     PyuvsimSubmitPlan,
 )
 
@@ -323,16 +319,12 @@ def main(argv: list[str] | None = None) -> int:
             stage_id=args.stage,
             submit_plan=PyuvsimSubmitPlan,
             options=PyuvsimRunOptions(
-                # depend_afterok=args.depend_afterok,
                 sbatch_exe=sbatch_exe,
                 dry_run=args.dry_run,
                 force=force,
                 record=record,
             ),
         )
-    # except MissingDependencyError as e:
-    #     print(f"ERROR: {e}", file=sys.stderr)
-    #     return 3
     except SbatchError as e:
         print(f"ERROR: {e}", file=sys.stderr)
         return 4

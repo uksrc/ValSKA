@@ -110,15 +110,7 @@ class PyuvsimStageType(StageType):
 
         return result
 
-    # To make beamcheck a separate stage add stage method here.
-    # @staticmethod
-    # def beamcheck_setup(
-    #     plan: PyuvsimSubmitPlan,
-    #     result: dict[str, Any],
-    # ) -> dict[str, Any]:
-
     SIMULATE = Stage(name="simulate", method=simulate_setup)
-    # BEAMCHECK = Stage(name="beamcheck", method=beamcheck_setup)
 
 
 @dataclass
@@ -126,19 +118,6 @@ class PyuvsimRunOptions(RunOptions):
     beamcheck: bool = True
     beamcheck_log_suffix: str = ".beamcheck.log"
     beamcheck_fig_suffix: str = ".beamcheck.png"
-
-
-#     # Specify fields which should go into the jobs file
-#     # and what their jobs.json names are.
-#     # see BayesEorJobsFile class definition
-#     output_fields: ClassVar[dict[str, str]] = {
-#         **RunOptions.output_fields,
-#         #"hypothesis": "hypothesis",
-#     }
-
-
-# class PyuvsimJobsFile(JobsFile):
-# extra_fields = [("hypothesis", "")]
 
 
 @dataclass()
@@ -179,7 +158,6 @@ class PyuvsimSubmitPlan(SubmitPlan[RunOptions]):
         # These are the possible stages for this module
         stages = {
             "simulate": [PyuvsimStageType.SIMULATE],
-            # "beamcheck": [PyuvsimStageType.BEAMCHECK],
             "all": [PyuvsimStageType.SIMULATE],
         }
 

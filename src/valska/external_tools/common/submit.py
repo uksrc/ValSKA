@@ -196,7 +196,7 @@ class SubmitPlan[OptionsType: RunOptions]:
         # Note: A stage may submit multiple Slurm jobs (e.g. pyuvsim:
         # simulate + beamcheck)
         new_jobs = new_result.get("jobs")
-        # This code allows only stage names in the jobs dictionary
+        # TODO: This code allows only stage names in the jobs dictionary
         # Multiple jobs must be stored in a sub-dictionary
         # if isinstance(new_jobs, dict):
         #     for requested_stage in self.requested_stages:
