@@ -7,10 +7,13 @@ Primary entry points:
 - get_template_path: access shipped validation templates.
 """
 
+from valska.external_tools.common.runner import CondaRunner, ContainerRunner
+from valska.external_tools.common.submit import SubmissionError
+
 from .constants import TOOL_NAME
-from .runner import CondaRunner, ContainerRunner, pyuvsimInstall
+from .runner import PyuvsimInstall
 from .setup import prepare_pyuvsim_run
-from .submit import SubmissionError, submit_pyuvsim_run
+from .submit import submit_pyuvsim_run
 from .templates import get_template_path, list_templates
 
 __all__ = [
@@ -19,7 +22,7 @@ __all__ = [
     "SubmissionError",
     "get_template_path",
     "list_templates",
-    "pyuvsimInstall",
+    "PyuvsimInstall",
     "CondaRunner",
     "ContainerRunner",
     "TOOL_NAME",

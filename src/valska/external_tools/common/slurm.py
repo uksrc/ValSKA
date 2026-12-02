@@ -170,6 +170,7 @@ def _render_submit_script_body(
     timing_file_expr: str,
     setup_block: str = "",
     gpu_diag_block: str = "",
+    postprocess_block: str = "",
 ) -> str:
     """Render the common submit-script body used by point and array modes."""
 
@@ -284,6 +285,8 @@ if [[ $RC -ne 0 ]]; then
   exit $RC
 fi
 
+{postprocess_block}
+
 echo "----------------------------------------"
 echo "ValSKA / {tool_name} Slurm job complete"
 echo "========================================"
@@ -328,6 +331,7 @@ def render_submit_script(
     runner: CondaRunner | ContainerRunner,
     config_yaml: Path,
     run_dir: Path,
+    postprocess_commands: str = "",
     slurm: Mapping[str, object] | None = None,
     mode: str = "cpu",
     tool_name: str,
@@ -457,6 +461,7 @@ def render_submit_script(
         cpus_default=cpus_default,
         timing_file_expr=f"{run_dir}/timing-{mode}-${{JOBID}}.txt",
         gpu_diag_block=_gpu_diag_block(mode),
+        postprocess_block=postprocess_commands,
     )
 
 

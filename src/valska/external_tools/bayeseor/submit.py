@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, ClassVar, Literal
@@ -18,12 +17,13 @@ from valska.external_tools.common.submit import (
     StageType,
     SubmitPlan,
     ensure_script_exists,
+    extract_upstream_jobid_from_existing,
     get_path_from_artefacts,
     run_sbatch,
+    safe_int_jobid,
     submit_tool_run,
 )
 
-_AFTEROK_RE = re.compile(r"afterok:(\d+)")
 _CPU_MATRIX_MARKERS: dict[str, tuple[str, ...]] = {
     "Ninv": ("Ninv.h5", "Ninv.npz"),
     "T_Ninv_T": ("T_Ninv_T.h5", "T_Ninv_T.npz"),
@@ -129,7 +129,7 @@ class BayesEoRStageType(StageType):
             dependency_source = "same_invocation_cpu"
         # Otherwise check for explicit dependency with manually entered CPU ID
         elif plan.options.depend_afterok is not None:
-            dep = _safe_int_jobid(plan.options.depend_afterok)
+            dep = safe_int_jobid(plan.options.depend_afterok)
             if dep is None:
                 raise InvalidArgumentError(
                     "--depend-afterok must be a numeric SLURM job id."
@@ -149,7 +149,11 @@ class BayesEoRStageType(StageType):
                 dependency_source = "cpu_precompute_outputs_verified"
             # OR it could still be running - in that case, depend on its job ID
             else:
-                dep = _extract_cpu_jobid_from_existing(plan.load_jobs())
+                dep = extract_upstream_jobid_from_existing(
+                    plan.load_jobs(),
+                    prerequisite_stage="cpu_precompute",
+                    dependent_stage="gpu",
+                )
                 if dep is not None:
                     dependency_source = "jobs_json"
 
@@ -342,38 +346,6 @@ class BayesEoRSubmitPlan(SubmitPlan[BayesEoRRunOptions]):
                             f"GPU jobs already recorded in jobs.json for {self.run_dir}. "
                             "Refusing to submit GPU again. Use --force or --resubmit."
                         )
-
-
-def _safe_int_jobid(x: Any) -> str | None:
-    if x is None:
-        return None
-    s = str(x).strip()
-    return s if s.isdigit() else None
-
-
-def _extract_cpu_jobid_from_existing(
-    existing: dict[str, Any] | None,
-) -> str | None:
-    """
-    Try to locate a CPU job id from an existing jobs.json structure.
-    """
-    if not isinstance(existing, dict):
-        return None
-    jobs = existing.get("jobs")
-    if isinstance(jobs, dict):
-        cpu = jobs.get("cpu_precompute")
-        if isinstance(cpu, dict):
-            jid = _safe_int_jobid(cpu.get("job_id"))
-            if jid:
-                return jid
-        gpu = jobs.get("gpu")
-        if isinstance(gpu, dict):
-            dep = gpu.get("dependency")
-            if isinstance(dep, str):
-                m = _AFTEROK_RE.search(dep)
-                if m:
-                    return m.group(1)
-    return None
 
 
 def _find_completed_cpu_precompute_matrix_dir(run_dir: Path) -> Path | None:

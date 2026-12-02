@@ -3,7 +3,8 @@ from pathlib import Path
 import pytest
 
 from tests.constants import EOR_PS, NOISE_RATIO
-from tests.test_pyuvsim_slurm import _render_script
+
+# from tests.test_pyuvsim_slurm import _render_script
 from valska.external_tools.bayeseor.bayeseor_direct_plotting import (
     BeamAnalysisPlotter,
 )
@@ -86,9 +87,9 @@ def beam_analysis_fixture(chains_dir):
 
 
 # relevant for pyuvsim tests
-@pytest.fixture(scope="session")
-def simulate_script():
-    return _render_script("simulate")
+# @pytest.fixture(scope="session")
+# def simulate_script():
+#     return _render_script("simulate")
 
 
 @pytest.fixture(scope="session", name="runner")

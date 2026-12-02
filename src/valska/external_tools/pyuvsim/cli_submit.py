@@ -5,21 +5,26 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from ...cli_format import CliColors, add_color_argument, resolve_color_mode
-from .submit import (
+from valska.external_tools.common.submit import (
     InvalidArgumentError,
     SbatchError,
     SubmissionError,
-    submit_pyuvsim_run,
+    submit_tool_run,
+)
+from valska.external_tools.common.utils import utc_now_compact
+from valska.external_tools.pyuvsim.submit import (
+    PyuvsimRunOptions,
+    #     InvalidArgumentError,
+    #     SbatchError,
+    #     SubmissionError,
+    #     submit_pyuvsim_run,
+    PyuvsimSubmitPlan,
 )
 
-
-def _utc_now_compact() -> str:
-    return datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+from ...cli_format import CliColors, add_color_argument, resolve_color_mode
 
 
 def _load_runtime_paths_yaml() -> dict[str, Any]:
@@ -164,7 +169,7 @@ def _archive_jobs_json(run_dir: Path) -> Path | None:
     jobs_path = run_dir / "jobs.json"
     if not jobs_path.exists():
         return None
-    archived = run_dir / f"jobs_{_utc_now_compact()}.json"
+    archived = run_dir / f"jobs_{utc_now_compact()}.json"
     jobs_path.rename(archived)
     return archived
 
@@ -313,14 +318,21 @@ def main(argv: list[str] | None = None) -> int:
             return 2
 
     try:
-        result = submit_pyuvsim_run(
+        result = submit_tool_run(
             run_dir,
-            stage=args.stage,
-            sbatch_exe=sbatch_exe,
-            dry_run=args.dry_run,
-            force=force,
-            record=record,
+            stage_id=args.stage,
+            submit_plan=PyuvsimSubmitPlan,
+            options=PyuvsimRunOptions(
+                # depend_afterok=args.depend_afterok,
+                sbatch_exe=sbatch_exe,
+                dry_run=args.dry_run,
+                force=force,
+                record=record,
+            ),
         )
+    # except MissingDependencyError as e:
+    #     print(f"ERROR: {e}", file=sys.stderr)
+    #     return 3
     except SbatchError as e:
         print(f"ERROR: {e}", file=sys.stderr)
         return 4

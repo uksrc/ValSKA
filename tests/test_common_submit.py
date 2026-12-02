@@ -15,6 +15,10 @@ from valska.external_tools.common.submit import (
     InvalidArgumentError,
     submit_tool_run,
 )
+from valska.external_tools.pyuvsim.submit import (
+    PyuvsimRunOptions,
+    PyuvsimSubmitPlan,
+)
 
 # Define write submit scripts for each tool under test
 _WRITE_FIXTURE = {
@@ -31,7 +35,7 @@ def write_submit_fixture(tool_name, run_dir):
     "tool_name, submit_plan, options_cls, stage_id",
     [
         ("bayeseor", BayesEoRSubmitPlan, BayesEoRRunOptions, "cpu"),
-        # (PyuvSimSubmitPlan, PyuvSimRunOptions, 1),
+        ("pyuvsim", PyuvsimSubmitPlan, PyuvsimRunOptions, "simulate"),
     ],
 )
 def test_dry_run_does_not_write_jobs_file(
@@ -40,7 +44,6 @@ def test_dry_run_does_not_write_jobs_file(
     """Dry-run returns result but does not persist jobs.json."""
 
     run_dir = tmp_path
-    (run_dir / "manifest.json").write_text("{}")
     write_submit_fixture(tool_name, run_dir)
 
     result = submit_tool_run(
@@ -65,7 +68,7 @@ def test_dry_run_does_not_write_jobs_file(
     "tool_name, submit_plan, options_cls, n_jobs",
     [
         ("bayeseor", BayesEoRSubmitPlan, BayesEoRRunOptions, 3),
-        # (PyuvSimSubmitPlan, PyuvSimRunOptions, 1),
+        ("pyuvsim", PyuvsimSubmitPlan, PyuvsimRunOptions, 2),
     ],
 )
 def test_submit_all_refuses_duplicate_submission(
@@ -77,8 +80,7 @@ def test_submit_all_refuses_duplicate_submission(
     n_jobs,
 ):
     """Ensures the persisted records protect against accidental resubmission."""
-    run_dir = tmp_path / "run"
-    run_dir.mkdir()
+    run_dir = tmp_path
     write_submit_fixture(tool_name, run_dir)
 
     submissions = mock_sbatch(monkeypatch, tool_name)
@@ -123,14 +125,13 @@ def test_submit_all_refuses_duplicate_submission(
             BayesEoRRunOptions,
             {"hypothesis": "signal_fit"},
         ),
-        # ("pyuvsim", PyuvSimSubmitPlan, PyuvSimRunOptions, {}),
+        ("pyuvsim", PyuvsimSubmitPlan, PyuvsimRunOptions, {}),
     ],
 )
 def test_submit_records_common_and_tool_specific_options(
     tmp_path, tool_name, submit_plan, options_cls, tool_options
 ):
-    run_dir = tmp_path / "run"
-    run_dir.mkdir()
+    run_dir = tmp_path
     write_submit_fixture(tool_name, run_dir)
 
     options = options_cls(
@@ -166,7 +167,7 @@ def test_submit_records_common_and_tool_specific_options(
             ["cpu", "gpu"],
             [1, 1],
         ),
-        # (PyuvSimSubmitPlan, PyuvSimRunOptions, 1),
+        ("pyuvsim", PyuvsimSubmitPlan, PyuvsimRunOptions, ["simulate"], [2]),
     ],
 )
 def test_history_entries_do_not_accumulate_previous_jobs(
@@ -182,8 +183,7 @@ def test_history_entries_do_not_accumulate_previous_jobs(
     Tests that the history keeps separate invocations separately and does not
     accumulate all previous invocations each time
     """
-    run_dir = tmp_path / "run"
-    run_dir.mkdir()
+    run_dir = tmp_path
 
     write_submit_fixture(tool_name, run_dir)
 
@@ -213,14 +213,10 @@ def test_history_entries_do_not_accumulate_previous_jobs(
 
 
 @pytest.mark.parametrize(
-    "tool_name, submit_plan, options_cls",
+    "tool_name, submit_plan, options_cls, stage_id",
     [
-        (
-            "bayeseor",
-            BayesEoRSubmitPlan,
-            BayesEoRRunOptions,
-        ),
-        # ("pyuvsim", PyuvSimSubmitPlan, PyuvSimRunOptions),
+        ("bayeseor", BayesEoRSubmitPlan, BayesEoRRunOptions, "cpu"),
+        ("pyuvsim", PyuvsimSubmitPlan, PyuvsimRunOptions, "simulate"),
     ],
 )
 def test_force_allows_resubmission_and_appends_history(
@@ -229,9 +225,9 @@ def test_force_allows_resubmission_and_appends_history(
     tool_name,
     submit_plan,
     options_cls,
+    stage_id,
 ):
-    run_dir = tmp_path / "run"
-    run_dir.mkdir()
+    run_dir = tmp_path
 
     write_submit_fixture(tool_name, run_dir)
 
@@ -239,7 +235,7 @@ def test_force_allows_resubmission_and_appends_history(
 
     first = submit_tool_run(
         run_dir,
-        stage_id="cpu",
+        stage_id=stage_id,
         submit_plan=submit_plan,
         options=options_cls(
             sbatch_exe="fake-sbatch",
@@ -248,7 +244,7 @@ def test_force_allows_resubmission_and_appends_history(
 
     second = submit_tool_run(
         run_dir,
-        stage_id="cpu",
+        stage_id=stage_id,
         submit_plan=submit_plan,
         options=options_cls(
             sbatch_exe="fake-sbatch",
@@ -276,7 +272,7 @@ def test_force_allows_resubmission_and_appends_history(
             BayesEoRSubmitPlan,
             BayesEoRRunOptions,
         ),
-        # ("pyuvsim", PyuvSimSubmitPlan, PyuvSimRunOptions),
+        ("pyuvsim", PyuvsimSubmitPlan, PyuvsimRunOptions),
     ],
 )
 def test_submit_invalid_stage_raises(
@@ -285,8 +281,7 @@ def test_submit_invalid_stage_raises(
     submit_plan,
     options_cls,
 ):
-    run_dir = tmp_path / "run"
-    run_dir.mkdir()
+    run_dir = tmp_path
 
     write_submit_fixture(tool_name, run_dir)
 
@@ -307,7 +302,7 @@ def test_submit_invalid_stage_raises(
             BayesEoRSubmitPlan,
             BayesEoRRunOptions,
         ),
-        # ("pyuvsim", PyuvSimSubmitPlan, PyuvSimRunOptions),
+        ("pyuvsim", PyuvsimSubmitPlan, PyuvsimRunOptions),
     ],
 )
 def test_manifest_record_name_is_rejected(
@@ -316,8 +311,7 @@ def test_manifest_record_name_is_rejected(
     submit_plan,
     options_cls,
 ):
-    run_dir = tmp_path / "run"
-    run_dir.mkdir()
+    run_dir = tmp_path
 
     write_submit_fixture(tool_name, run_dir)
 

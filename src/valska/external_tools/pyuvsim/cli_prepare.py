@@ -89,10 +89,10 @@ from valska.cli_format import (
 from valska.external_tools.pyuvsim import (
     CondaRunner,
     ContainerRunner,
+    PyuvsimInstall,
     get_template_path,
     list_templates,
     prepare_pyuvsim_run,
-    pyuvsimInstall,
 )
 from valska.utils import get_default_path_manager, resolve_data_path
 
@@ -774,7 +774,7 @@ def main(argv: list[str] | None = None) -> int:
         print("\n" + colors.success("[DRY RUN] No files will be created."))
         return 0
 
-    install = pyuvsimInstall(install_path=Path(repo_path))
+    install = PyuvsimInstall(install_path=Path(repo_path))
     runner = CondaRunner(conda_activate=conda_sh, env_name=conda_env)
 
     out = prepare_pyuvsim_run(

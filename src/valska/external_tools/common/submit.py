@@ -13,8 +13,8 @@ from typing import Any, ClassVar, Literal
 
 from valska.external_tools.common.utils import utc_now_iso
 
+_AFTEROK_RE = re.compile(r"afterok:(\d+)")
 _RECORD = Literal["jobs.json", "manifest"]
-
 _JOBID_RE = re.compile(r"Submitted\s+batch\s+job\s+(\d+)\s*$", re.IGNORECASE)
 
 
@@ -193,12 +193,25 @@ class SubmitPlan[OptionsType: RunOptions]:
         if not isinstance(merged_jobs, dict):
             merged_jobs = {}
 
+        # Note: A stage may submit multiple Slurm jobs (e.g. pyuvsim:
+        # simulate + beamcheck)
         new_jobs = new_result.get("jobs")
+        # This code allows only stage names in the jobs dictionary
+        # Multiple jobs must be stored in a sub-dictionary
+        # if isinstance(new_jobs, dict):
+        #     for requested_stage in self.requested_stages:
+        #         stage_jobs = new_jobs.get(requested_stage.name)
+        #         if isinstance(stage_jobs, dict):
+        #             merged_jobs[requested_stage.name] = stage_jobs
+        # To implement pyuvsim, I need to allow any job name instead at the
+        # top level.
+        # But maybe this is not desired, and we should go back to the
+        # above code in future!
         if isinstance(new_jobs, dict):
-            for requested_stage in self.requested_stages:
-                stage_jobs = new_jobs.get(requested_stage.name)
-                if isinstance(stage_jobs, dict):
-                    merged_jobs[requested_stage.name] = stage_jobs
+            for job_name in new_jobs.keys():
+                all_jobs = new_jobs.get(job_name)
+                if isinstance(all_jobs, dict):
+                    merged_jobs[job_name] = all_jobs
 
         merged["jobs"] = merged_jobs
 
@@ -257,6 +270,49 @@ def ensure_script_exists(path: Path, label: str) -> None:
         raise MissingDependencyError(f"Missing {label} script: {path}")
     if not path.is_file():
         raise MissingDependencyError(f"{label} script is not a file: {path}")
+
+
+def extract_upstream_jobid_from_existing(
+    existing: dict[str, Any] | None,
+    prerequisite_stage: str,
+    dependent_stage: str,
+) -> str | None:
+    """
+    Try to locate the prerequisite stage job id from an existing jobs.json
+    structure.
+
+    First check the prerequisite stage directly. If that is not present,
+    try to recover it from the dependent stage dependency.
+    """
+    if not isinstance(existing, dict):
+        return None
+
+    jobs = existing.get("jobs")
+    if not isinstance(jobs, dict):
+        return None
+
+    prerequisite = jobs.get(prerequisite_stage)
+    if isinstance(prerequisite, dict):
+        jid = safe_int_jobid(prerequisite.get("job_id"))
+        if jid:
+            return jid
+
+    dependent = jobs.get(dependent_stage)
+    if isinstance(dependent, dict):
+        prereq_str = dependent.get("dependency")
+        if isinstance(prereq_str, str):
+            m = _AFTEROK_RE.search(prereq_str)
+            if m:
+                return m.group(1)
+
+    return None
+
+
+def safe_int_jobid(x: Any) -> str | None:
+    if x is None:
+        return None
+    s = str(x).strip()
+    return s if s.isdigit() else None
 
 
 def run_sbatch(

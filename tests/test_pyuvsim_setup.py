@@ -14,9 +14,10 @@ from astropy.time import Time
 from pyradiosky import SkyModel
 from ruamel.yaml.comments import CommentedSeq
 
+from valska.external_tools.common.runner import CondaRunner
 from valska.external_tools.pyuvsim import templates as pyuvsim_templates
 from valska.external_tools.pyuvsim.constants import TOOL_NAME
-from valska.external_tools.pyuvsim.runner import CondaRunner
+from valska.external_tools.pyuvsim.runner import PyuvsimInstall
 from valska.external_tools.pyuvsim.setup import prepare_pyuvsim_run
 from valska.external_tools.pyuvsim.setup_beamcheck import (
     prepare_beam_check_cfg,
@@ -33,7 +34,7 @@ def _pyuvsim_config(tmp_path) -> dict[str, Any]:
         "valska.external_tools.pyuvsim.templates", "fov-19.4-oscar-sm.yml"
     ) as file:
         template_yaml = file
-    install = None
+    install = PyuvsimInstall()
     runner = CondaRunner(
         "<placeholder conda activate>", "<placeholder env name>"
     )
