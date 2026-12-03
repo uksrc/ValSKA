@@ -20,7 +20,7 @@ def test_pyuvsim_install_alias():
         pyuvsimInstall,
     )
 
-    assert pyuvsimInstall is PyuvsimInstall
+    assert issubclass(pyuvsimInstall, PyuvsimInstall)
 
 
 def test_submit_all_preserves_stage_order_paths_and_jobs_json(

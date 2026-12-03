@@ -109,7 +109,7 @@ and therefore do not normally require a tool-specific `slurm.py`. Create a tool-
 `slurm.py` only if the shared Slurm rendering framework cannot support a genuinely 
 tool-specific requirement.
 
-#### 3.2 File responsibilities
+### 3.2 File responsibilities
 
 | File | Responsibility |
 |--------|--------|
@@ -396,11 +396,9 @@ def write_manifest(
     return manifest_path
 ```
 
-### 4.6 Generating SLURM submit scripts
+### 4.6 Generating Slurm submit scripts
 
-#### 4.6 Generating SLURM submit scripts
-
-Most tools should use the shared Slurm renderer provided by:
+Most tools should use the shared Slurm renderer, e.g. accessed using `render_submit_script`, provided by:
 
 ```python
 valska.external_tools.common.slurm
@@ -433,9 +431,48 @@ As a rule:
 - The shared framework generates Slurm scripts.
 
 
-### 4.7 Runner definitions
+#### Selecting an execution mode
 
-#### 4.7 Runner definitions
+The shared Slurm renderer requires a mode describing the execution resources needed by the job.
+
+Typical values are:
+
+```text
+cpu
+gpu
+```
+
+The mode controls Slurm-specific behaviour such as:
+
+- GPU resource directives.
+- GPU diagnostics.
+- Environment setup.
+- Resource reporting.
+
+The mode does not describe workflow semantics.
+
+For example:
+
+```python
+render_submit_script(
+    mode="gpu",
+    ...
+)
+```
+
+does not imply that the associated workflow stage is called `gpu`.
+
+A workflow may contain stages such as:
+
+```text
+cpu_precompute
+simulate
+```
+
+while still rendering scripts with either `cpu` or `gpu` execution modes.
+
+
+### 4.7 Runner definitions
 
 Most tools should reuse the shared runner abstractions provided by:
 
@@ -449,7 +486,7 @@ from valska.external_tools.common.runner import (
 
 `CondaRunner` and `ContainerRunner` provide common execution environments that can be shared across multiple tools.
 
-Tool-specific runner modules should normally only define installation metadata.
+Tool-specific runner modules should normally define only installation metadata that is required to construct commands for the external tool.
 
 For example:
 
@@ -465,9 +502,28 @@ class MyToolInstall(ToolInstall):
     run_script: Path
 ```
 
-This pattern is used by BayesEoR, which extends `ToolInstall` while reusing the shared runner implementations unchanged.
+or:
+
+```python
+@dataclass(frozen=True)
+class MyToolInstall(ToolInstall):
+    run_module: str
+    run_function: str
+```
+
+Subclass `ToolInstall` only when the external tool needs additional installation metadata beyond the common framework.
+
+Examples:
+
+- BayesEoR stores a run script path.
+- pyuvsim stores a Python module and function to execute.
+
+If no tool-specific installation metadata is required, use `ToolInstall` directly.
 
 Avoid creating tool-specific copies of `CondaRunner` or `ContainerRunner` unless genuinely new execution behaviour is required.
+
+Backwards-compatible re-exports of shared classes are acceptable when preserving a public API.
+
 
 ### 4.8 Main prepare function
 
@@ -670,9 +726,7 @@ if __name__ == "__main__":
 
 ## 5. Implementing the submit phase
 
-### 5. Implementing the submit phase
-
-#### 5.1 Overview
+### 5.1 Overview
 
 The submit phase:
 
@@ -693,9 +747,9 @@ Tool integrations are responsible for defining stages, dependencies, installatio
 
 ---
 
-#### 5.2 RunOptions
+### 5.2 RunOptions
 
-Tools should define a `RunOptions` subclass whenever additional submission options are required.
+Tools should define a `RunOptions` subclass only when additional submission options are required.
 
 Example:
 
@@ -712,7 +766,7 @@ class MyToolRunOptions(RunOptions):
 
 The shared framework already provides common submission options:
 
-```python
+```text
 sbatch_exe
 dry_run
 force
@@ -722,9 +776,66 @@ record
 
 Tool-specific options should be limited to behaviour unique to the tool.
 
----
+#### Persisting custom RunOptions fields
 
-#### 5.3 Defining stages
+Additional fields may be persisted to `jobs.json` by extending
+`output_fields`.
+
+Example:
+
+```python
+from typing import ClassVar
+
+
+@dataclass
+class MyToolRunOptions(RunOptions):
+    hypothesis: str = "both"
+
+    output_fields: ClassVar[dict[str, str]] = {
+        **RunOptions.output_fields,
+        "hypothesis": "hypothesis",
+    }
+```
+
+The dictionary maps:
+
+- key = attribute name on the `RunOptions` object
+- value = field name written to `jobs.json`
+
+Fields that are not listed in `output_fields` remain runtime-only and are not written to `jobs.json`.
+
+Tool integrations should only redefine `output_fields` when adding new fields. The mapping defined by `RunOptions` is inherited automatically.
+
+Many tools do not require a custom `RunOptions` subclass at all and may use `RunOptions` directly.
+
+
+### 5.3 JobsFile customisation 
+
+The shared framework stores submission metadata in `jobs.json`. 
+
+Most tools should use the shared implementation directly: 
+
+```python 
+from valska.external_tools.common.submit import JobsFile 
+
+jobs_file = JobsFile() 
+
+``` 
+
+Subclass `JobsFile` only when additional top-level fields must be stored in `jobs.json`. 
+
+Example: 
+
+```python 
+class MyToolJobsFile(JobsFile): 
+    extra_fields = [ 
+        ("hypothesis", ""), 
+    ] 
+``` 
+
+This causes additional metadata to be included in the jobs file. If no additional `jobs.json` fields are required, a tool-specific `JobsFile` subclass should not be created.
+
+### 5.4 Defining stages
 
 Workflows are represented as collections of stages.
 
@@ -734,29 +845,25 @@ A stage corresponds to an independently submittable workflow component such as:
 simulate
 beamcheck
 cpu_precompute
-signal_fit
 ```
 
-Stages are defined using:
+Each stage method performs tool-specific submission logic and updates the submission record. Stages are defined by
+extending StageType:
 
 ```python
-from valska.external_tools.common.submit import Stage
+from valska.external_tools.common.submit import Stage, StageType
 
-
-SIMULATE = Stage(
-    name="simulate",
-    method=submit_simulate,
-)
-```
-
-Each stage method performs tool-specific submission logic and updates the submission record.
-
-Example:
-
-```python
-def submit_simulate(plan, result):
+class MyStageType(StageType):
+    @staticmethod
+    def my_stage_method(
+        plan: MySubmitPlan,
+        result: dict[str, Any],
+    ) -> dict[str, Any]:
     ...
     return result
+
+    MYSTAGE = Stage(name="my_stage", method=my_stage_method)
+
 ```
 
 Stage methods should:
@@ -766,15 +873,15 @@ Stage methods should:
 - Record commands.
 - Return the updated result structure.
 
-The shared framework handles jobs.json persistence, history recording, and common metadata automatically.
+The shared framework handles `jobs.json` persistence, history recording, and common metadata automatically.
 
 ---
 
-#### 5.4 Creating a SubmitPlan
+### 5.5 Creating a SubmitPlan
 
 Each tool defines a `SubmitPlan` subclass.
 
-The `SubmitPlan` is responsible for:
+The SubmitPlan is responsible for:
 
 - Loading manifest information.
 - Resolving artefact locations.
@@ -793,17 +900,58 @@ class MyToolSubmitPlan(
 
 Tool-specific plans should focus on workflow semantics rather than generic submission orchestration.
 
+#### `resolve_stages()`
+
+Maps a user-selected stage identifier into the workflow stages that should execute.
+
+Example:
+
+```python
+def resolve_stages(self, stage_id: str) -> listworkflows = {
+        "simulate": [SIMULATE],
+        "beamcheck": [BEAMCHECK],
+        "all": [SIMULATE, BEAMCHECK],
+    }
+    return workflows[stage_id]
+```
+
+This method should be deterministic and easy to test.
+
+#### `check_no_existing_jobs()`
+
+Provides tool-specific duplicate-submission validation.
+
+Example:
+
+```python
+def check_no_existing_jobs(self, force: bool) -> None:
+    ...
+```
+
+This is typically used when a tool needs special handling beyond the default `jobs.json` checks provided by the shared framework.
+
+#### Additional customisation
+
+SubmitPlan subclasses may also:
+
+- Define a custom JobsFile.
+- Resolve tool-specific artefact paths.
+- Expose stage-specific helper properties.
+- Apply additional submission validation.
+
+
 ---
 
-#### 5.5 Stage resolution
+#### 5.6 Stage resolution
 
-The `SubmitPlan` determines which stages execute for a given stage selection.
+The SubmitPlan determines which stages execute for a given stage selection.
 
 Example:
 
 ```python
 {
     "simulate": [SIMULATE],
+    "beamcheck": [BEAMCHECK],
     "all": [SIMULATE, BEAMCHECK],
 }
 ```
@@ -812,9 +960,54 @@ This allows individual stage submission while preserving explicit workflow order
 
 Stage resolution should be deterministic and testable.
 
+### Stages versus execution modes
+
+Stages represent workflow concepts.
+
+Examples:
+
+```text
+simulate
+beamcheck
+cpu_precompute
+```
+
+Execution modes represent the Slurm resource profile required to execute a command.
+
+Common modes are:
+
+```text
+cpu
+gpu
+```
+
+These concepts are independent.
+
+For example:
+
+```text
+Stage: simulate
+Mode : cpu
+```
+
+and:
+
+```text
+Stage: gpu_run
+Mode : gpu
+```
+
+The stage determines workflow ordering and submission behaviour.
+
+The mode determines how the Slurm script is rendered and what resources are requested.
+
+A stage name and a mode name are not required to match.
+
+Note that a stage can submit multiple Slurm jobs - for example the two hypothesis for BayesEoR `gpu_run` stage: `signal_fit` and `no_signal`. These are defined in the run method defined in the `StageType` class.
+
 ---
 
-#### 5.6 Using the shared submission framework
+#### 5.7 Using the shared submission framework
 
 Submission is normally performed using:
 
@@ -837,7 +1030,7 @@ Tool implementations should focus on workflow behaviour rather than submission p
 
 ---
 
-#### 5.7 Submit CLI
+#### 5.8 Submit CLI
 
 The submit CLI remains responsible for:
 
