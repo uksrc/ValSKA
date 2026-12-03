@@ -265,6 +265,29 @@ def prepare_pyuvsim_commands(
     return command
 
 
+def beamcheck_postprocess_command(
+    uvh5_path: Path,
+    obsparam_yaml: Path,
+    log_suffix: str,
+    fig_suffix: str,
+    runner: CondaRunner | ContainerRunner,
+) -> str:
+    """Return the beamcheck postprocessing command."""
+
+    prefix = runner.bash_prefix
+    python_exe = runner.python_exe
+
+    return (
+        'echo "Running post-processing..."'
+        f"\n\n{prefix}"
+        f"\n{python_exe} -m valska.beam_metrics "
+        f"{shlex.quote(str(uvh5_path))} "
+        f"{shlex.quote(str(obsparam_yaml))} "
+        f"--log-suffix {shlex.quote(log_suffix)} "
+        f"--fig-suffix {shlex.quote(fig_suffix)}"
+    )
+
+
 # -----------------------------------------------------------------------------
 # Public API
 # -----------------------------------------------------------------------------
@@ -405,7 +428,7 @@ def prepare_pyuvsim_run(
     )
 
     # If needed prepare the submit script for the zenith test
-    if make_beam_check:
+    if make_beam_check and beamcheck_runner is not None:
         outputs["obsparam_beamcheck_yaml"] = (
             run_dir / "obsparam_beamcheck.yaml"
         )
@@ -430,19 +453,13 @@ def prepare_pyuvsim_run(
         beamcheck_log_suffix = ".log"
         beamcheck_fig_suffix = ".png"
 
-        # Workaround whilst beamcheck is not a stage
-        if beamcheck_runner is None:
-            beamcheck_prefix = ""
-        else:
-            beamcheck_prefix = beamcheck_runner.bash_prefix
-
         # Postprocessing command to run beam diagnostics
-        postprocess_cmd = (
-            f"{beamcheck_prefix}\n"
-            f'valska.beam_metrics "{beamcheck_uvh5}" '
-            f'"{outputs["obsparam_beamcheck_yaml"]}" '
-            f'--log-suffix "{beamcheck_log_suffix}" '
-            f'--fig-suffix "{beamcheck_fig_suffix}"'
+        postprocess_cmd = beamcheck_postprocess_command(
+            beamcheck_uvh5,
+            outputs["obsparam_beamcheck_yaml"],
+            beamcheck_log_suffix,
+            beamcheck_fig_suffix,
+            beamcheck_runner,
         )
 
         _write_simulation(
