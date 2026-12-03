@@ -743,6 +743,18 @@ Most of this functionality is now provided by the shared submission framework in
 valska.external_tools.common.submit
 ```
 
+The common module owns the generic submission workflow:
+
+- RunOptions provides shared submission options, including sbatch_exe, dry_run, force and dependency handling. Tool-specific options can extend this class.
+- `Stage` represents a submission stage and holds the method responsible for preparing and submitting that stage.
+- `StageType` provides a common base for defining tool-specific stage collections.
+- `JobsFile` defines the common structure and merge behaviour for submission records, while allowing tools to add their own metadata fields.
+- `SubmitPlan` provides the shared representation of a prepared run, including its paths, manifest and jobs record. It also provides common methods for loading, merging and writing submission metadata.
+- `submit_tool_run()` implements the overall submission orchestration.
+- `run_sbatch()` centralises invocation of Slurm's sbatch, including dependency handling, dry-run support, job ID extraction and error reporting.
+
+This means that the common layer handles the submission lifecycle without needing to understand the internal stages or requirements of a particular tool.
+
 Tool integrations are responsible for defining stages, dependencies, installation-specific behaviour, and tool-specific submission options.
 
 ---
@@ -808,10 +820,14 @@ Tool integrations should only redefine `output_fields` when adding new fields. T
 
 Many tools do not require a custom `RunOptions` subclass at all and may use `RunOptions` directly.
 
+---
 
 ### 5.3 JobsFile customisation 
 
-The shared framework stores submission metadata in `jobs.json`. 
+The shared framework stores submission metadata in `jobs.json`. The common `JobsFile` class defines the standard submission metadata, while tool-specific subclasses can introduce additional fields.
+For example, for BayesEoR, `BayesEoRJobsFile` adds the `hypothesis` field, and `BayesEoRRunOptions` adds the corresponding submission option.
+The common merge implementation preserves existing metadata, updates the jobs associated with the stages being submitted, and appends each invocation to a submission history.
+This retains a durable record of submissions without requiring each tool to implement its own jobs-file management.
 
 Most tools should use the shared implementation directly: 
 
@@ -847,47 +863,75 @@ beamcheck
 cpu_precompute
 ```
 
-Each stage method performs tool-specific submission logic and updates the submission record. Stages are defined by
-extending StageType:
+`StageType` acts as a container for all workflow stages belonging to a tool. Each class attribute is a `Stage` instance. These stage definitions are later selected by `SubmitPlan.resolve_stages()`. `StageType` subclasses behave as enums whose values are `Stage` instances. `resolve_stages()` therefore usually returns `[member.value for member in ...]`.
+
+Workflow stages are defined as `Stage` objects stored on a `StageType` subclass. Each `Stage` references a stage method implementing the tool-specific submission logic.
+
+The following shows a basic example:
 
 ```python
 from valska.external_tools.common.submit import Stage, StageType
 
 class MyStageType(StageType):
     @staticmethod
-    def my_stage_method(
+    def stage1_method(
         plan: MySubmitPlan,
         result: dict[str, Any],
     ) -> dict[str, Any]:
-    ...
-    return result
 
-    MYSTAGE = Stage(name="my_stage", method=my_stage_method)
+        jobid, cmd = run_sbatch(
+            plan.stage1_script,
+            sbatch_exe=plan.options.sbatch_exe,
+            dry_run=plan.options.dry_run,
+        )
+
+        result["commands"].append(cmd)
+        result["jobs"]["stage1"] = {
+            "script": str(plan.stage1_script),
+            "job_id": jobid,
+        }
+
+        return result
+    
+    @staticmethod
+    def stage2_method(
+        plan: MySubmitPlan,
+        result: dict[str, Any],
+    ) -> dict[str, Any]:
+        ...
+        return result
+
+    STAGE1 = Stage(name="stage1", method=stage1_method)
+    STAGE2 = Stage(name="stage2", method=stage2_method)
 
 ```
 
 Stage methods should:
 
 - Submit jobs.
-- Update job records.
-- Record commands.
-- Return the updated result structure.
+- Update job records in the `result` dictionary.
+- Record commands in the `result` dictionary.
+- Return the updated `result` structure.
 
 The shared framework handles `jobs.json` persistence, history recording, and common metadata automatically.
+
+If a stage requires more specialised dependency logic, this should be defined in the stage method. For example, the GPU stage required by BayesEoR establishes a dependency on previously completed CPU precomputation outputs, verified by checking for the required matrix files.
 
 ---
 
 ### 5.5 Creating a SubmitPlan
 
-Each tool defines a `SubmitPlan` subclass.
+Each tool implements its own subclass of `SubmitPlan`, which acts as the adapter between the common submission framework and that tool's prepared run directory.
 
-The SubmitPlan is responsible for:
+The `SubmitPlan` is responsible for:
 
-- Loading manifest information.
-- Resolving artefact locations.
-- Validating existing submissions.
-- Defining available workflow stages.
-- Providing stage-specific context.
+- Resolving the requested stages.
+- Reading the run manifest and locating the relevant submission scripts.
+- Resolving and normalising artefact paths.
+- Providing tool-specific information required during submission.
+- Checking existing `jobs.json` records to prevent accidental duplicate submissions, unless explicitly overridden with `--force`.
+
+The common framework can therefore operate on any tool-specific plan without needing to know how that tool organises its artefacts.
 
 Typical structure:
 
@@ -904,15 +948,24 @@ Tool-specific plans should focus on workflow semantics rather than generic submi
 
 Maps a user-selected stage identifier into the workflow stages that should execute.
 
-Example:
+Example for pyuvsim:
 
 ```python
-def resolve_stages(self, stage_id: str) -> listworkflows = {
-        "simulate": [SIMULATE],
-        "beamcheck": [BEAMCHECK],
-        "all": [SIMULATE, BEAMCHECK],
+def resolve_stages(self, stage: str) -> list[Stage]:
+    """Resolve Pyuvsim stages"""
+
+    # These are the possible stages for this module
+    stages = {
+        "simulate": [PyuvsimStageType.SIMULATE],
+        "all": [PyuvsimStageType.SIMULATE],
     }
-    return workflows[stage_id]
+
+    try:
+        return [stage_type.value for stage_type in stages[stage]]
+    except KeyError:
+        raise InvalidArgumentError(
+            f"Unknown Pyuvsim submission stage: {stage}"
+        )
 ```
 
 This method should be deterministic and easy to test.
