@@ -15,7 +15,7 @@ This specification defines the contract that external tool integrations must sat
 - CLI entry points
 - Run directory structure
 - Provenance tracking
-- SLURM job submission
+- Slurm job submission
 - Configuration management
 - Resumability
 
@@ -35,7 +35,7 @@ Note that tool integrations may use the shared infrastructure located under `val
 | **Run directory** | A self-contained directory holding all artefacts for a single execution |
 | **Stage** | A discrete unit of work within a tool's execution (e.g., CPU precompute, GPU inference) |
 | **Prepare** | Generate run artefacts without executing or submitting jobs |
-| **Submit** | Submit previously prepared artefacts to SLURM |
+| **Submit** | Submit previously prepared artefacts to Slurm |
 | **Runner** | Abstraction for how a tool is executed (e.g., conda environment, container) |
 
 ### 1.4 Design principles
@@ -105,13 +105,13 @@ The prepare CLI **must**:
 2. Resolve runtime paths using the configuration hierarchy (see §7)
 3. Create a run directory containing all execution artefacts
 4. Write a `manifest.json` file capturing full provenance
-5. Generate SLURM submit scripts for each execution stage
+5. Generate Slurm submit scripts for each execution stage
 6. Support `--dry-run` to preview actions without writing files
 
 The prepare CLI **must not**:
 
 1. Execute the external tool
-2. Submit jobs to SLURM
+2. Submit jobs to Slurm
 3. Modify any state outside the run directory
 4. Depend on network resources (beyond filesystem access)
 
@@ -132,7 +132,7 @@ When `--dry-run` is specified:
 
 1. Print resolved configuration and paths to stdout
 2. Print the run directory path that would be created
-3. Print SLURM configuration that would be applied
+3. Print Slurm configuration that would be applied
 4. Exit with code 0
 5. Create no files or directories
 
@@ -163,7 +163,7 @@ On successful completion, the prepare CLI **should**:
 
 ### 4.1 Purpose
 
-The submit phase submits previously prepared artefacts to SLURM for execution.
+The submit phase submits previously prepared artefacts to Slurm for execution.
 
 ### 4.2 Required behaviours
 
@@ -171,7 +171,7 @@ The submit CLI **must**:
 
 1. Accept a run directory path as the primary argument
 2. Validate that the run directory contains required artefacts
-3. Submit SLURM jobs using the generated submit scripts
+3. Submit Slurm jobs using the generated submit scripts
 4. Handle inter-stage dependencies correctly
 5. Write a `jobs.json` file recording submission details
 6. Support `--dry-run` to preview submission without executing
@@ -205,7 +205,7 @@ Stage names are tool-specific.
 When submitting multiple stages:
 
 1. Submit stages in dependency order
-2. Use SLURM `--dependency=afterok:<jobid>` for dependent stages
+2. Use Slurm `--dependency=afterok:<jobid>` for dependent stages
 3. Record the dependency structure in `jobs.json`
 
 ### 4.6 Resubmission
@@ -249,7 +249,7 @@ Every run directory **must** contain:
 | File | Created by | Description |
 |------|------------|-------------|
 | `manifest.json` | prepare | Provenance and configuration record |
-| `submit_<stage>.sh` | prepare | SLURM submit script(s), one per stage |
+| `submit_<stage>.sh` | prepare | Slurm submit script(s), one per stage |
 
 After submission:
 
@@ -334,7 +334,7 @@ Tools **may** include additional fields as appropriate. Common optional fields:
 | `template_name` | string | Template filename |
 | `data_path` | string | Path to input data |
 | `overrides` | object | User-provided configuration overrides |
-| `slurm` | object | SLURM configuration by stage |
+| `slurm` | object | Slurm configuration by stage |
 
 #### 6.1.5 Tool-specific section
 
@@ -362,7 +362,7 @@ Tools **should** include a section keyed by the tool identifier containing tool-
 
 #### 6.2.1 Purpose
 
-Records what was actually submitted to SLURM, enabling job tracking and safe resubmission.
+Records what was actually submitted to Slurm, enabling job tracking and safe resubmission.
 
 #### 6.2.2 Schema
 
@@ -407,14 +407,14 @@ Each entry in `jobs` **must** include:
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `job_id` | string | SLURM job ID (or null if dry-run) |
+| `job_id` | string | Slurm job ID (or null if dry-run) |
 
 Additional fields **may** be included:
 
 | Field | Type | Description |
 |-------|------|-------------|
 | `script` | string | Path to submit script |
-| `dependency` | string | SLURM dependency specification |
+| `dependency` | string | Slurm dependency specification |
 
 ---
 
@@ -465,12 +465,12 @@ Each tool has a dedicated section:
   # Default template
   default_template: default_template.yaml
 
-  # SLURM defaults (may override site-level)
+  # Slurm defaults (may override site-level)
   slurm_defaults:
     partition: gpu
     time: "24:00:00"
 
-  # Stage-specific SLURM defaults
+  # Stage-specific Slurm defaults
   slurm_defaults_cpu:
     partition: cpu
     cpus_per_task: 16
@@ -491,9 +491,9 @@ For any configuration value:
 
 Tools **must** document which values have hardcoded defaults.
 
-### 7.4 SLURM configuration
+### 7.4 Slurm configuration
 
-SLURM directives support flexible cluster adaptation:
+Slurm directives support flexible cluster adaptation:
 
 1. Any directive set to `null` in configuration is omitted from generated scripts
 2. Tools **should** provide sensible defaults for universal directives (e.g., `time`, `mem`)
@@ -508,7 +508,7 @@ SLURM directives support flexible cluster adaptation:
 A **stage** is a discrete unit of work with:
 
 - A name (e.g., `cpu_precompute`, `gpu_run`, `simulate`)
-- A SLURM submit script
+- A Slurm submit script
 - Zero or more dependencies on other stages
 - Resumability semantics
 
@@ -625,7 +625,7 @@ All CLI entry points **must** use these exit codes consistently:
 | 1 | General error |
 | 2 | Invalid arguments or missing required configuration |
 | 3 | Missing dependencies (e.g., run directory not prepared) |
-| 4 | SLURM submission failed |
+| 4 | Slurm submission failed |
 
 ### 10.2 Error reporting
 
@@ -722,9 +722,9 @@ src/valska/external_tools/<tool>/
 ├── cli_submit.py        # Submit CLI implementation
 ├── cli_sweep.py         # Sweep CLI implementation (optional)
 ├── setup.py             # Prepare logic (run directory creation)
-├── submit.py            # Submit logic (SLURM interaction)
+├── submit.py            # Submit logic (Slurm interaction)
 ├── runner.py            # Runner abstractions
-├── slurm.py             # SLURM script generation
+├── slurm.py             # Slurm script generation
 ├── templates.py         # Template discovery and loading
 └── templates/           # Shipped configuration templates
     ├── default.yaml
@@ -778,7 +778,7 @@ Tool integrations **must** include tests for:
 Tool integrations **should** include tests for:
 
 1. **Template rendering** — Verify templates produce valid tool configuration
-2. **SLURM script validity** — Verify generated scripts are syntactically correct
+2. **Slurm script validity** — Verify generated scripts are syntactically correct
 3. **Resubmission** — Verify jobs.json archival and fresh submission
 4. **Error handling** — Verify appropriate exit codes and messages
 
@@ -831,7 +831,7 @@ When implementing a new tool integration, verify:
 - [ ] Submit reads run directory and creates `jobs.json`
 - [ ] `--dry-run` supported for both prepare and submit
 - [ ] Configuration loads from `runtime_paths.yaml`
-- [ ] SLURM directives configurable and nullable
+- [ ] Slurm directives configurable and nullable
 - [ ] Stages documented with dependencies and resumability
 - [ ] Exit codes follow standard conventions
 - [ ] Error messages are clear and actionable
@@ -847,7 +847,7 @@ Key files:
 - `cli_prepare.py` — Prepare CLI
 - `cli_submit.py` — Submit CLI
 - `setup.py` — Run directory creation and manifest writing
-- `submit.py` — SLURM submission logic
+- `submit.py` — Slurm submission logic
 - `slurm.py` — Submit script generation
 - `runner.py` — Conda and container runner definitions
 
@@ -865,7 +865,7 @@ Key files:
 | **Run directory** | Self-contained directory for a single execution |
 | **Runner** | Abstraction for tool execution (conda/container) |
 | **Stage** | A discrete unit of work within a tool's execution |
-| **Submit** | Send prepared artefacts to SLURM for execution |
+| **Submit** | Send prepared artefacts to Slurm for execution |
 | **Sweep** | Multiple runs across a parameter space |
 | **Taxonomy** | Tool-specific directory hierarchy (e.g., beam/sky) |
 
@@ -891,7 +891,7 @@ This appendix tracks the conformance status of the BayesEoR reference implementa
 | Stage abstraction | §8 | ✅ Compliant | |
 | Runner abstraction | §9 | ✅ Compliant | |
 | Exit codes | §10 | ✅ Compliant | Resolved: 2026-01-25 |
-| SLURM dependency handling | §4.5 | ✅ Compliant | |
+| Slurm dependency handling | §4.5 | ✅ Compliant | |
 | Resubmission with archival | §4.6 | ✅ Compliant | |
 
 ### C.2 Outstanding items
@@ -914,7 +914,7 @@ This appendix tracks the conformance status of the BayesEoR reference implementa
 
 **Current state:** Resolved — exit codes are mapped consistently across prepare, submit, and sweep CLIs.
 
-**Resolution:** Updated error handling to use exit codes 2/3/4 per the specification, including submit-time differentiation between invalid arguments, missing dependencies, and SLURM failures.
+**Resolution:** Updated error handling to use exit codes 2/3/4 per the specification, including submit-time differentiation between invalid arguments, missing dependencies, and Slurm failures.
 
 **Priority:** Resolved.
 

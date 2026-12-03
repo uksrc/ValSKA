@@ -343,7 +343,7 @@ def prepare_bayeseor_run(
     if not variant_clean:
         variant_clean = _default_variant_from_template(template_yaml)
 
-    # Backwards-compatible SLURM handling:
+    # Backwards-compatible Slurm handling:
     # If slurm_cpu/slurm_gpu are not supplied, fall back to slurm for both stages.
     if slurm_cpu is None and slurm_gpu is None:
         slurm_cpu = dict(slurm or {})

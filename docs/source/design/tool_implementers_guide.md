@@ -19,7 +19,7 @@ This guide is intended for developers who:
 - Are adding a new external tool to ValSKA
 - Have read the External Tool Integration Specification
 - Are familiar with Python packaging and CLI development
-- Understand SLURM batch scheduling concepts
+- Understand Slurm batch scheduling concepts
 
 ### 1.3 Running example
 
@@ -160,7 +160,7 @@ The prepare phase:
 3. Resolves paths and merges overrides
 4. Creates the run directory
 5. Writes tool configuration files
-6. Generates SLURM submit scripts
+6. Generates Slurm submit scripts
 7. Writes `manifest.json`
 
 ### 4.2 CLI argument design
@@ -232,23 +232,23 @@ def build_parser() -> argparse.ArgumentParser:
         help="Override results root directory.",
     )
 
-    # SLURM overrides
+    # Slurm overrides
     parser.add_argument(
         "--partition",
-        help="SLURM partition override.",
+        help="Slurm partition override.",
     )
     parser.add_argument(
         "--time",
-        help="SLURM time limit override.",
+        help="Slurm time limit override.",
     )
     parser.add_argument(
         "--cpus-per-task",
         type=int,
-        help="SLURM CPUs per task override.",
+        help="Slurm CPUs per task override.",
     )
     parser.add_argument(
         "--mem",
-        help="SLURM memory override.",
+        help="Slurm memory override.",
     )
 
     # Execution control
@@ -380,7 +380,7 @@ def write_manifest(
         "config_yaml": str(config_path.resolve()),
         "template_name": template_name,
 
-        # SLURM configuration by stage
+        # Slurm configuration by stage
         "slurm": {
             "simulate": slurm_config,
         },
@@ -669,7 +669,7 @@ def main(argv: list[str] | None = None) -> int:
             conda_env=tool_config.get("conda_env", "pyuvsim"),
         )
 
-        # Build SLURM config with overrides
+        # Build Slurm config with overrides
         slurm_config = build_slurm_config(tool_config, args)
 
         # Resolve config path
@@ -1143,7 +1143,7 @@ pyuvsim:
   # Default template
   default_template: hera_validation.yaml
 
-  # SLURM defaults for simulate stage
+  # Slurm defaults for simulate stage
   slurm_defaults:
     partition: cpu
     time: "04:00:00"
@@ -1165,7 +1165,7 @@ def build_slurm_config(
     args: argparse.Namespace,
 ) -> dict[str, Any]:
     """
-    Build SLURM configuration with defaults and overrides.
+    Build Slurm configuration with defaults and overrides.
 
     Hardcoded defaults (overridden by runtime_paths.yaml, then CLI):
         - time: "04:00:00"
@@ -1312,7 +1312,7 @@ pyuvsim integration for ValSKA.
 
 Primary entry points:
 - prepare_pyuvsim_run: Prepare a simulation run directory.
-- submit_pyuvsim_run: Submit a prepared run to SLURM.
+- submit_pyuvsim_run: Submit a prepared run to Slurm.
 - get_template_path: Access shipped simulation templates.
 """
 
@@ -1403,7 +1403,7 @@ Before considering your integration complete, verify:
 - [ ] `--results-root` overrides configured default
 - [ ] Run directory created with correct structure
 - [ ] `manifest.json` includes all required fields
-- [ ] SLURM submit script generated for each stage
+- [ ] Slurm submit script generated for each stage
 - [ ] Exit codes follow specification (0, 1, 2)
 
 ### 10.3 Submit phase
@@ -1419,7 +1419,7 @@ Before considering your integration complete, verify:
 - [ ] Tool section documented in `runtime_paths.yaml`
 - [ ] Hardcoded defaults documented in code
 - [ ] Configuration hierarchy respected (CLI > config > defaults)
-- [ ] SLURM directives nullable (None omits directive)
+- [ ] Slurm directives nullable (None omits directive)
 
 ### 10.5 Testing
 - [ ] Prepare dry-run test

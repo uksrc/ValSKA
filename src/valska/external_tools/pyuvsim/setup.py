@@ -336,7 +336,7 @@ def prepare_pyuvsim_run(
     if not variant_clean:
         variant_clean = _default_variant_from_template(template_yaml)
 
-    # Backwards-compatible SLURM handling:
+    # Backwards-compatible Slurm handling:
     # if slurm_cpu is not supplied, fall back to slurm.
     slurm_cpu = dict(slurm_cpu or slurm or {})
 

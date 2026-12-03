@@ -424,7 +424,7 @@ def _submit_sweep_array(
             dep = str(depend_afterok).strip()
             if not dep.isdigit():
                 raise InvalidArgumentError(
-                    "--depend-afterok must be a numeric SLURM job id."
+                    "--depend-afterok must be a numeric Slurm job id."
                 )
             dependency_source = "explicit_depend_afterok"
         elif cpu_dependency_from_existing is not None:
@@ -684,7 +684,7 @@ def run_fwhm_sweep(
     data_path
         Input data path.
     slurm_cpu, slurm_gpu
-        SLURM settings for CPU and GPU stages.
+        Slurm settings for CPU and GPU stages.
     overrides
         Template overrides applied to each run.
     perturb_parameter

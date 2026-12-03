@@ -132,7 +132,7 @@ class BayesEoRStageType(StageType):
             dep = safe_int_jobid(plan.options.depend_afterok)
             if dep is None:
                 raise InvalidArgumentError(
-                    "--depend-afterok must be a numeric SLURM job id."
+                    "--depend-afterok must be a numeric Slurm job id."
                 )
             dependency_source = "explicit_depend_afterok"
         elif plan.options.dry_run and plan.stage_id == "all":

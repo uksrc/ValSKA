@@ -651,8 +651,8 @@ def build_parser() -> argparse.ArgumentParser:
         type=str,
         default=None,
         help=(
-            "SLURM time override for CPU stage (e.g. 12:00:00).\n"
-            "If omitted, uses the CPU SLURM defaults from runtime_paths.yaml."
+            "Slurm time override for CPU stage (e.g. 12:00:00).\n"
+            "If omitted, uses the CPU Slurm defaults from runtime_paths.yaml."
         ),
     )
     p.add_argument(
@@ -660,8 +660,8 @@ def build_parser() -> argparse.ArgumentParser:
         type=str,
         default=None,
         help=(
-            "SLURM time override for GPU stage (e.g. 12:00:00).\n"
-            "If omitted, uses the GPU SLURM defaults from runtime_paths.yaml."
+            "Slurm time override for GPU stage (e.g. 12:00:00).\n"
+            "If omitted, uses the GPU Slurm defaults from runtime_paths.yaml."
         ),
     )
     p.add_argument(
