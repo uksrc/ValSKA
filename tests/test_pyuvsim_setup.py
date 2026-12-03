@@ -514,7 +514,7 @@ def test_prepare_pyuvsim_command():
     expected_cmd = (
         "python -u -c "
         "'import pyuvsim.uvsim; "
-        'pyuvsim.uvsim.run_uvsim("/tmp/obsparam.yaml"), '
+        'pyuvsim.uvsim.run_uvsim("/tmp/obsparam.yaml", '
         "quiet=False, "
         "block_nonroot_stdout=True)'"
     )

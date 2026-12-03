@@ -248,7 +248,7 @@ def prepare_pyuvsim_commands(
     pyuvsim_code = (
         f"import {install.run_module}; "
         f"{install.run_module}.{install.run_function}"
-        f'("{config_yaml}"), '
+        f'("{config_yaml}", '
         "quiet=False, "
         "block_nonroot_stdout=True)"
     )
