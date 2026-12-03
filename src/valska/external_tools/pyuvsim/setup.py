@@ -245,12 +245,10 @@ def prepare_pyuvsim_commands(
 ) -> str:
     """Sets up the commands to run pyuvsim which will be added to the Slurm script."""
 
-    # Consider adding config yaml as Path to file,
-    # or shell variable such as "$CONFIG_YAML" for sweep operation?
     pyuvsim_code = (
         f"import {install.run_module}; "
         f"{install.run_module}.{install.run_function}"
-        f"({config_yaml!r}, "
+        f'("{config_yaml}"), '
         "quiet=False, "
         "block_nonroot_stdout=True)"
     )
