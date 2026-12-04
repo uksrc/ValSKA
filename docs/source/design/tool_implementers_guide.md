@@ -1045,7 +1045,7 @@ Mode : cpu
 and:
 
 ```text
-Stage: gpu_run
+Stage: gpu
 Mode : gpu
 ```
 
@@ -1055,7 +1055,7 @@ The mode determines how the Slurm script is rendered and what resources are requ
 
 A stage name and a mode name are not required to match.
 
-Note that a stage can submit multiple Slurm jobs - for example the two hypothesis for BayesEoR `gpu_run` stage: `signal_fit` and `no_signal`. These are defined in the run method defined in the `StageType` class.
+Note that a stage can submit multiple Slurm jobs - for example the two hypothesis for BayesEoR `gpu` stage: `signal_fit` and `no_signal`. These are defined in the run method defined in the `StageType` class.
 
 ---
 
