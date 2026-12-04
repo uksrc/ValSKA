@@ -446,8 +446,6 @@ def run_airy_banter_summary(
     }
 
 
-
-
 @contextmanager
 def get_reference_data(
     filename: str,
