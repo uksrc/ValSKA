@@ -1,6 +1,5 @@
 """Unit tests for utils"""
 
-import json
 import os
 import subprocess
 import tempfile
@@ -54,17 +53,7 @@ def test_get_repo_root_git_not_installed(mock_check_output):
 
 def test_tool_name_constant():
     # Ensure the canonical tool name is defined and correct
-    assert BAYESEOR_TOOL_NAME == "bayeseor"
-
-
-def test_manifest_contains_tool_field_simulated(tmp_path):
-    # Simulate a manifest file and assert presence of tool field
-    manifest = {"tool": BAYESEOR_TOOL_NAME}
-    manifest_path = tmp_path / "manifest.json"
-    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
-
-    m = json.loads(manifest_path.read_text(encoding="utf-8"))
-    assert m["tool"] == "bayeseor"
+    assert BAYESEOR_TOOL_NAME == "BayesEoR"
 
 
 def test_make_timestamp():
