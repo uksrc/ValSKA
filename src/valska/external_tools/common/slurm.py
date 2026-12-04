@@ -187,6 +187,11 @@ def _render_submit_script_body(
 ) -> str:
     """Render the common submit-script body used by point and array modes."""
 
+    # Ensure that single quotes appear correctly when inner_cmd is printed to
+    # the log. We wrap the echoed command in shell single quotes, so embedded
+    # single quotes must be escaped using the standard shell sequence '\''.
+    display_cmd = inner_cmd.replace("'", r"'\''")
+
     return f"""{sbatch_block}
 
 set -eo pipefail
@@ -235,9 +240,7 @@ echo "----------------------------------------"
 {gpu_diag_block}
 
 echo "Command:"
-set -v
-{inner_cmd}
-set +v
+echo '  {display_cmd}'
 echo "----------------------------------------"
 
 # -----------------------------------------------------------------------------
