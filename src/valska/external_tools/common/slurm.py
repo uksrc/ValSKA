@@ -187,6 +187,9 @@ def _render_submit_script_body(
 ) -> str:
     """Render the common submit-script body used by point and array modes."""
 
+    # Ensure that double quotes appear correctly when inner_cmd is printed to the log
+    display_cmd = inner_cmd.replace('"', '\\"')
+
     return f"""{sbatch_block}
 
 set -eo pipefail
@@ -235,7 +238,7 @@ echo "----------------------------------------"
 {gpu_diag_block}
 
 echo "Command:"
-echo "  {inner_cmd}"
+echo "  {display_cmd}"
 echo "----------------------------------------"
 
 # -----------------------------------------------------------------------------

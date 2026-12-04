@@ -260,6 +260,8 @@ def prepare_pyuvsim_commands(
         pyuvsim_code,
     ]
 
+    # Embed config_yaml as a Python string literal (double quotes)
+    # shlex.join() then safely shell-quotes the entire -c argument (single quotes).
     command = shlex.join(command_args)
 
     return command
