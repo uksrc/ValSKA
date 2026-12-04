@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shlex
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
@@ -11,21 +12,18 @@ from typing import Any
 
 from ruamel.yaml.comments import CommentedMap
 
+from valska import __version__
+from valska.external_tools.common.runner import CondaRunner, ContainerRunner
+from valska.external_tools.common.slurm import render_submit_script
+from valska.external_tools.common.utils import utc_now_compact
+from valska.external_tools.pyuvsim.constants import TOOL_NAME
+from valska.external_tools.pyuvsim.runner import PyuvsimInstall
 from valska.external_tools.pyuvsim.setup_beamcheck import (
     prepare_beam_check_cfg,
 )
 from valska.utils_yaml import dump_yaml, load_yaml
 
-from ... import __version__
-from .constants import TOOL_NAME
-from .runner import CondaRunner, ContainerRunner, pyuvsimInstall
-from .slurm import render_submit_script
 from .templates import get_template_path
-
-
-def _utc_stamp() -> str:
-    """Return a UTC timestamp suitable for directory naming."""
-    return datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
 
 
 def _with_valska_root(path_value: Any, valska_root: Path) -> Any:
@@ -179,7 +177,7 @@ def _runner_manifest(runner: CondaRunner | ContainerRunner) -> dict[str, Any]:
     }
 
 
-def _install_manifest(install: pyuvsimInstall | None) -> dict[str, Any] | None:
+def _install_manifest(install: PyuvsimInstall | None) -> dict[str, Any] | None:
     """Return a serializable install description for the manifest."""
     if install is None:
         return None
@@ -206,12 +204,9 @@ def _write_simulation(
     submit_simulate: Path,
     cfg: dict,
     runner: CondaRunner | ContainerRunner,
-    install: pyuvsimInstall | None,
+    install: PyuvsimInstall,
     slurm_cpu: Mapping[str, object] | None,
-    postprocess_runner: CondaRunner | ContainerRunner = CondaRunner(
-        None, None
-    ),
-    postprocess_cmd: str | None = None,
+    postprocess_commands: str = "",
 ):
     """
     Write parameters yaml and submit script to run_dir
@@ -220,20 +215,79 @@ def _write_simulation(
 
     dump_yaml(cfg, obsparam_yaml)
 
+    pyuvsim_commands = prepare_pyuvsim_commands(
+        runner=runner,
+        install=install,
+        config_yaml=obsparam_yaml,
+    )
+
     submit_simulate.write_text(
         render_submit_script(
+            command=pyuvsim_commands,
             runner=runner,
-            install=install,
             config_yaml=obsparam_yaml,
             run_dir=run_dir,
             slurm=slurm_cpu,
-            mode="simulate",
-            postprocess_runner=postprocess_runner,
-            postprocess_cmd=postprocess_cmd,
+            mode="cpu",
+            postprocess_commands=postprocess_commands,
+            tool_name=TOOL_NAME,
         ),
         encoding="utf-8",
     )
     submit_simulate.chmod(0o750)
+
+
+def prepare_pyuvsim_commands(
+    *,
+    runner: CondaRunner | ContainerRunner,
+    install: PyuvsimInstall,
+    config_yaml: Path | str,
+) -> str:
+    """Sets up the commands to run pyuvsim which will be added to the Slurm script."""
+
+    pyuvsim_code = (
+        f"import {install.run_module}; "
+        f"{install.run_module}.{install.run_function}"
+        f'("{config_yaml}", '
+        "quiet=False, "
+        "block_nonroot_stdout=True)"
+    )
+
+    command_args = [
+        runner.python_exe,
+        "-u",
+        "-c",
+        pyuvsim_code,
+    ]
+
+    # Embed config_yaml as a Python string literal (double quotes)
+    # shlex.join() then safely shell-quotes the entire -c argument (single quotes).
+    command = shlex.join(command_args)
+
+    return command
+
+
+def beamcheck_postprocess_command(
+    uvh5_path: Path,
+    obsparam_yaml: Path,
+    log_suffix: str,
+    fig_suffix: str,
+    runner: CondaRunner | ContainerRunner,
+) -> str:
+    """Return the beamcheck postprocessing command."""
+
+    prefix = runner.bash_prefix
+    python_exe = runner.python_exe
+
+    return (
+        'echo "Running post-processing..."'
+        f"\n\n{prefix}"
+        f"\n{python_exe} -m valska.beam_metrics "
+        f"{shlex.quote(str(uvh5_path))} "
+        f"{shlex.quote(str(obsparam_yaml))} "
+        f"--log-suffix {shlex.quote(log_suffix)} "
+        f"--fig-suffix {shlex.quote(fig_suffix)}"
+    )
 
 
 # -----------------------------------------------------------------------------
@@ -244,7 +298,7 @@ def _write_simulation(
 def prepare_pyuvsim_run(
     *,
     template_yaml: Path,
-    install: pyuvsimInstall | None,
+    install: PyuvsimInstall,
     runner: CondaRunner | ContainerRunner,
     results_root: Path,
     beam_model: str,
@@ -263,7 +317,7 @@ def prepare_pyuvsim_run(
     make_beam_check: bool = False,
     hours_each_side: float | None = None,
     step_seconds: float | None = None,
-    beamcheck_runner: CondaRunner | ContainerRunner = CondaRunner(None, None),
+    beamcheck_runner: CondaRunner | ContainerRunner | None = None,
 ) -> dict[str, Path]:
     """
     Prepare a pyuvsim run directory containing a single simulation-stage artefact set.
@@ -305,7 +359,7 @@ def prepare_pyuvsim_run(
     if not variant_clean:
         variant_clean = _default_variant_from_template(template_yaml)
 
-    # Backwards-compatible SLURM handling:
+    # Backwards-compatible Slurm handling:
     # if slurm_cpu is not supplied, fall back to slurm.
     slurm_cpu = dict(slurm_cpu or slurm or {})
 
@@ -320,7 +374,7 @@ def prepare_pyuvsim_run(
             / run_label
             / run_id
         )
-        run_dir = base_dir / _utc_stamp() if unique else base_dir
+        run_dir = base_dir / utc_now_compact() if unique else base_dir
     else:
         run_dir = Path(run_dir).expanduser().resolve()
 
@@ -376,7 +430,7 @@ def prepare_pyuvsim_run(
     )
 
     # If needed prepare the submit script for the zenith test
-    if make_beam_check:
+    if make_beam_check and beamcheck_runner is not None:
         outputs["obsparam_beamcheck_yaml"] = (
             run_dir / "obsparam_beamcheck.yaml"
         )
@@ -402,11 +456,12 @@ def prepare_pyuvsim_run(
         beamcheck_fig_suffix = ".png"
 
         # Postprocessing command to run beam diagnostics
-        postprocess_cmd = (
-            f'valska.beam_metrics "{beamcheck_uvh5}" '
-            f'"{outputs["obsparam_beamcheck_yaml"]}" '
-            f'--log-suffix "{beamcheck_log_suffix}" '
-            f'--fig-suffix "{beamcheck_fig_suffix}"'
+        postprocess_cmd = beamcheck_postprocess_command(
+            beamcheck_uvh5,
+            outputs["obsparam_beamcheck_yaml"],
+            beamcheck_log_suffix,
+            beamcheck_fig_suffix,
+            beamcheck_runner,
         )
 
         _write_simulation(
@@ -417,8 +472,7 @@ def prepare_pyuvsim_run(
             runner=runner,
             install=install,
             slurm_cpu=slurm_cpu,
-            postprocess_runner=beamcheck_runner,
-            postprocess_cmd=postprocess_cmd,
+            postprocess_commands=postprocess_cmd,
         )
 
     # Write final manifest

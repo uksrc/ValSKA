@@ -14,10 +14,15 @@ from astropy.time import Time
 from pyradiosky import SkyModel
 from ruamel.yaml.comments import CommentedSeq
 
+from valska.external_tools.common.runner import CondaRunner
 from valska.external_tools.pyuvsim import templates as pyuvsim_templates
 from valska.external_tools.pyuvsim.constants import TOOL_NAME
-from valska.external_tools.pyuvsim.runner import CondaRunner
-from valska.external_tools.pyuvsim.setup import prepare_pyuvsim_run
+from valska.external_tools.pyuvsim.runner import PyuvsimInstall
+from valska.external_tools.pyuvsim.setup import (
+    beamcheck_postprocess_command,
+    prepare_pyuvsim_commands,
+    prepare_pyuvsim_run,
+)
 from valska.external_tools.pyuvsim.setup_beamcheck import (
     prepare_beam_check_cfg,
     zenith_radec,
@@ -33,7 +38,7 @@ def _pyuvsim_config(tmp_path) -> dict[str, Any]:
         "valska.external_tools.pyuvsim.templates", "fov-19.4-oscar-sm.yml"
     ) as file:
         template_yaml = file
-    install = None
+    install = PyuvsimInstall()
     runner = CondaRunner(
         "<placeholder conda activate>", "<placeholder env name>"
     )
@@ -181,6 +186,7 @@ def test_prepare_pyuvsim_run_beamcheck_creates_files(
     prepare_pyuvsim_run(
         **_pyuvsim_config,
         make_beam_check=True,
+        beamcheck_runner=CondaRunner("source /dummy/conda", "beamcheck"),
     )
 
     assert (_run_dir / "obsparam_beamcheck.yaml").exists()
@@ -194,6 +200,7 @@ def test_prepare_pyuvsim_run_beamcheck_returns_outputs(
     out = prepare_pyuvsim_run(
         **_pyuvsim_config,
         make_beam_check=True,
+        beamcheck_runner=CondaRunner("source /dummy/conda", "beamcheck"),
     )
 
     assert out["obsparam_beamcheck_yaml"] == (
@@ -213,6 +220,7 @@ def test_prepare_pyuvsim_run_beamcheck_preserves_main_configuration(
     prepare_pyuvsim_run(
         **_pyuvsim_config,
         make_beam_check=True,
+        beamcheck_runner=CondaRunner("source /dummy/conda", "beamcheck"),
     )
 
     main_cfg = load_yaml(_run_dir / "obsparam.yaml")
@@ -246,6 +254,7 @@ def test_prepare_pyuvsim_run_beamcheck_extends_time_array(
     prepare_pyuvsim_run(
         **_pyuvsim_config,
         make_beam_check=True,
+        beamcheck_runner=CondaRunner("source /dummy/conda", "beamcheck"),
         hours_each_side=2.0,
     )
 
@@ -268,6 +277,7 @@ def test_prepare_pyuvsim_run_beamcheck_creates_zenith_catalog(
     prepare_pyuvsim_run(
         **_pyuvsim_config,
         make_beam_check=True,
+        beamcheck_runner=CondaRunner("source /dummy/conda", "beamcheck"),
     )
 
     sky_path = (
@@ -304,6 +314,7 @@ def test_prepare_pyuvsim_run_beamcheck_missing_telescope_config(
                 "template_yaml": template,
             },
             make_beam_check=True,
+            beamcheck_runner=CondaRunner("source /dummy/conda", "beamcheck"),
         )
 
 
@@ -493,3 +504,70 @@ def test_zenith_radec_is_at_zenith_at_observation_midpoint(time_strings):
         90.0,
         abs=1e-8,
     )
+
+
+def test_prepare_pyuvsim_command():
+    runner = CondaRunner(
+        conda_activate="source /opt/conda/etc/profile.d/conda.sh",
+        env_name="pyuvsim",
+    )
+
+    command = prepare_pyuvsim_commands(
+        runner=runner,
+        install=PyuvsimInstall(),
+        config_yaml=Path("/tmp/obsparam.yaml"),
+    )
+
+    expected_cmd = (
+        "python -u -c "
+        "'import pyuvsim.uvsim; "
+        'pyuvsim.uvsim.run_uvsim("/tmp/obsparam.yaml", '
+        "quiet=False, "
+        "block_nonroot_stdout=True)'"
+    )
+
+    assert command == expected_cmd
+
+
+def test_prepare_pyuvsim_command_does_not_render_posixpath():
+    command = prepare_pyuvsim_commands(
+        runner=CondaRunner(
+            conda_activate="source /opt/conda/etc/profile.d/conda.sh",
+            env_name="pyuvsim",
+        ),
+        install=PyuvsimInstall(),
+        config_yaml=Path("/tmp/obsparam.yaml"),
+    )
+
+    assert "PosixPath(" not in command
+    assert "WindowsPath(" not in command
+    assert "/tmp/obsparam.yaml" in command
+
+
+def test_beamcheck_postprocess_command():
+    cmd = beamcheck_postprocess_command(
+        uvh5_path=Path("/tmp/output.uvh5"),
+        obsparam_yaml=Path("/tmp/obsparam_beamcheck.yaml"),
+        log_suffix=".log",
+        fig_suffix=".png",
+        runner=CondaRunner(
+            conda_activate="source /opt/conda/etc/profile.d/conda.sh",
+            env_name="valska",
+        ),
+    )
+
+    expected = (
+        'echo "Running post-processing..."'
+        "\n\nsource /opt/conda/etc/profile.d/conda.sh\n"
+        "conda activate valska"
+        "\n\npython -m valska.beam_metrics "
+        "/tmp/output.uvh5 "
+        "/tmp/obsparam_beamcheck.yaml "
+        "--log-suffix .log "
+        "--fig-suffix .png"
+    )
+
+    print(cmd)
+    print(expected)
+
+    assert cmd == expected

@@ -89,10 +89,10 @@ from valska.cli_format import (
 from valska.external_tools.pyuvsim import (
     CondaRunner,
     ContainerRunner,
+    PyuvsimInstall,
     get_template_path,
     list_templates,
     prepare_pyuvsim_run,
-    pyuvsimInstall,
 )
 from valska.utils import get_default_path_manager, resolve_data_path
 
@@ -315,7 +315,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--no-conda-activate",
         action="store_true",
-        help="Do not emit conda activation lines in the generated SLURM script.",
+        help="Do not emit conda activation lines in the generated Slurm script.",
     )
 
     parser.add_argument(
@@ -326,36 +326,36 @@ def build_parser() -> argparse.ArgumentParser:
         help="Override a top-level YAML key in the template (repeatable).",
     )
 
-    # CPU / SLURM options only (pyuvsim has no GPU stage here)
+    # CPU / Slurm options only (pyuvsim has no GPU stage here)
     parser.add_argument(
         "--cpu-partition",
         type=str,
         default=None,
-        help="SLURM partition override for simulation stage.",
+        help="Slurm partition override for simulation stage.",
     )
     parser.add_argument(
         "--cpu-constraint",
         type=str,
         default=None,
-        help="SLURM constraint override for simulation stage.",
+        help="Slurm constraint override for simulation stage.",
     )
     parser.add_argument(
         "--cpu-time",
         type=str,
         default=None,
-        help="SLURM time override for simulation stage.",
+        help="Slurm time override for simulation stage.",
     )
     parser.add_argument(
         "--cpu-mem",
         type=str,
         default=None,
-        help="SLURM mem override for simulation stage.",
+        help="Slurm mem override for simulation stage.",
     )
     parser.add_argument(
         "--cpu-cpus-per-task",
         type=int,
         default=None,
-        help="SLURM cpus-per-task for simulation stage.",
+        help="Slurm cpus-per-task for simulation stage.",
     )
 
     parser.add_argument(
@@ -420,7 +420,7 @@ def _parse_overrides(kvs: list[str]) -> dict[str, str]:
 
 def _slurm_defaults(runtime: dict[str, Any]) -> dict[str, Any]:
     """
-    Extract SLURM defaults from runtime_paths.yaml for pyuvsim.
+    Extract Slurm defaults from runtime_paths.yaml for pyuvsim.
 
     Passes through ALL keys from the config to support any SBATCH directive.
     """
@@ -643,7 +643,7 @@ def main(argv: list[str] | None = None) -> int:
         variant = _derive_variant_from_template_path(Path(template_yaml))
         variant_src = "auto(template)"
 
-    # SLURM defaults + overrides
+    # Slurm defaults + overrides
     slurm_cpu = _slurm_defaults(runtime)
 
     if args.cpu_partition is not None:
@@ -769,12 +769,12 @@ def main(argv: list[str] | None = None) -> int:
                 "\n"
                 + colors.heading("[DRY RUN] Additional beam checks disabled")
             )
-        print("\n" + colors.heading("[DRY RUN] SLURM defaults to be written:"))
+        print("\n" + colors.heading("[DRY RUN] Slurm defaults to be written:"))
         print(f"  cpu: {slurm_cpu}")
         print("\n" + colors.success("[DRY RUN] No files will be created."))
         return 0
 
-    install = pyuvsimInstall(install_path=Path(repo_path))
+    install = PyuvsimInstall(install_path=Path(repo_path))
     runner = CondaRunner(conda_activate=conda_sh, env_name=conda_env)
 
     out = prepare_pyuvsim_run(
