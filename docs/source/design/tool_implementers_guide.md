@@ -485,8 +485,10 @@ from valska.external_tools.common.runner import (
 ```
 
 `CondaRunner` and `ContainerRunner` provide common execution environments that can be shared across multiple tools.
+Avoid creating tool-specific copies of `CondaRunner` or `ContainerRunner` unless genuinely new execution behaviour is required.
 
-Tool-specific runner modules should normally define only installation metadata that is required to construct commands for the external tool.
+
+Tool-specific runner modules should normally only extend the `ToolInstall` class which defines installation metadata that is required to construct commands for the external tool.
 
 For example:
 
@@ -520,9 +522,6 @@ Examples:
 
 If no tool-specific installation metadata is required, use `ToolInstall` directly.
 
-Avoid creating tool-specific copies of `CondaRunner` or `ContainerRunner` unless genuinely new execution behaviour is required.
-
-Backwards-compatible re-exports of shared classes are acceptable when preserving a public API.
 
 
 ### 4.8 Main prepare function
@@ -745,7 +744,7 @@ valska.external_tools.common.submit
 
 The common module owns the generic submission workflow:
 
-- RunOptions provides shared submission options, including sbatch_exe, dry_run, force and dependency handling. Tool-specific options can extend this class.
+- `RunOptions` provides shared submission options, including `sbatch_exe`, `dry_run`, `force` and dependency handling. Tool-specific options can extend this class.
 - `Stage` represents a submission stage and holds the method responsible for preparing and submitting that stage.
 - `StageType` provides a common base for defining tool-specific stage collections.
 - `JobsFile` defines the common structure and merge behaviour for submission records, while allowing tools to add their own metadata fields.
@@ -1072,7 +1071,7 @@ The framework automatically handles:
 
 - Manifest loading.
 - Stage execution.
-- jobs.json generation.
+- `jobs.json` generation.
 - Submission history.
 - Dry-run support.
 - Duplicate submission protection.
@@ -1085,7 +1084,7 @@ Tool implementations should focus on workflow behaviour rather than submission p
 
 #### 5.8 Submit CLI
 
-The submit CLI remains responsible for:
+The submit CLI is responsible for:
 
 - Parsing user arguments.
 - Constructing `RunOptions`.
@@ -1111,11 +1110,9 @@ submit_tool_run(
 The CLI should not directly implement:
 
 - Submission orchestration.
-- jobs.json handling.
+- `jobs.json` handling.
 - History tracking.
 - Stage execution logic.
-
-These responsibilities belong in the shared submission framework.
 
 
 ---
@@ -1312,33 +1309,24 @@ pyuvsim integration for ValSKA.
 
 Primary entry points:
 - prepare_pyuvsim_run: Prepare a simulation run directory.
-- submit_pyuvsim_run: Submit a prepared run to Slurm.
 - get_template_path: Access shipped simulation templates.
 """
 
-from .runner import CondaRunner, ContainerRunner
+from .constants import TOOL_NAME
 from .setup import prepare_pyuvsim_run
-from .submit import SubmissionError, submit_pyuvsim_run
 from .templates import get_template_path, list_templates
 
 __all__ = [
     "prepare_pyuvsim_run",
-    "submit_pyuvsim_run",
-    "SubmissionError",
     "get_template_path",
     "list_templates",
-    "CondaRunner",
-    "ContainerRunner",
+    "TOOL_NAME",
 ]
 ```
 
 ---
 
 ## 9. Testing
-
-### 9.1 Required tests
-
-#### 9.1 Required tests
 
 Create tests in:
 
@@ -1372,11 +1360,27 @@ Tool-specific tests should focus on behaviour that is unique to the tool.
 - Error handling.
 - Exit codes.
 
-Behaviour provided by shared infrastructure should normally be tested in the common test suites rather than duplicated across every tool.
+Behaviour provided by shared infrastructure is tested in the common test suites rather than duplicated across every tool. 
+Where common tests require tool specific inputs (e.g. `SubmitPlan`, `RunOptions`, stage names), these are suplied as parameters - for example:
 
-Examples include:
+```python
+@pytest.mark.parametrize(
+    "tool_name, submit_plan, options_cls, stage_id",
+    [
+        ("bayeseor", BayesEoRSubmitPlan, BayesEoRRunOptions, "cpu"),
+        ("pyuvsim", PyuvsimSubmitPlan, RunOptions, "simulate"),
+    ],
+)
+def test_dry_run_does_not_write_jobs_file(
+    tmp_path, tool_name, submit_plan, options_cls, stage_id
+):
+    """Dry-run returns result but does not persist jobs.json."""
+    ...
+```
 
-- jobs.json persistence.
+Examples of common tests include:
+
+- `jobs.json` persistence.
 - Submission history.
 - Duplicate-submission prevention.
 - Dry-run handling.
@@ -1430,60 +1434,10 @@ Before considering your integration complete, verify:
 
 ---
 
-## Appendix A: Common patterns
 
-### A.1 Path resolution helper
+## Appendix: Troubleshooting
 
-```python
-def resolve_path(
-    cli_value: Path | None,
-    config_value: str | None,
-    default: Path | None = None,
-    name: str = "path",
-) -> Path:
-    """Resolve a path with precedence: CLI > config > default."""
-    if cli_value is not None:
-        return cli_value
-    if config_value is not None:
-        return Path(config_value)
-    if default is not None:
-        return default
-    raise ValueError(f"No {name} configured.")
-```
-
-### A.2 UTC timestamp helper
-
-```python
-from datetime import datetime, timezone
-
-def utc_now_iso() -> str:
-    """Return current UTC time in ISO 8601 format."""
-    return datetime.now(timezone.utc).isoformat()
-
-def utc_now_compact() -> str:
-    """Return current UTC time in compact format (for filenames)."""
-    return datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-```
-
-### A.3 Safe JSON writing
-
-```python
-import json
-from pathlib import Path
-
-def write_json_atomic(path: Path, data: dict) -> None:
-    """Write JSON atomically to avoid partial writes."""
-    tmp_path = path.with_suffix(".json.tmp")
-    with tmp_path.open("w") as f:
-        json.dump(data, f, indent=2)
-    tmp_path.rename(path)
-```
-
----
-
-## Appendix B: Troubleshooting
-
-### B.1 Entry points not found after installation
+### 1 Entry points not found after installation
 
 **Symptom:** `valska-pyuvsim-prepare: command not found`
 
@@ -1493,7 +1447,7 @@ pip install -e .
 hash -r  # Clear shell command cache
 ```
 
-### B.2 Import errors
+### 2 Import errors
 
 **Symptom:** `ModuleNotFoundError: No module named 'valska.external_tools.pyuvsim'`
 
@@ -1501,7 +1455,7 @@ hash -r  # Clear shell command cache
 1. `__init__.py` exists in the module directory
 2. Package reinstalled after adding module
 
-### B.3 Manifest missing required fields
+### 3 Manifest missing required fields
 
 **Symptom:** Tests fail on manifest validation
 
