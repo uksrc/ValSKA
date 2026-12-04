@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import io
 import json
-from contextlib import redirect_stdout
+import tempfile
+from collections.abc import Generator
+from contextlib import contextmanager, redirect_stdout
 from os.path import commonpath
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any
+from urllib.request import urlretrieve
 
 import matplotlib.pyplot as plt
 import numpy
@@ -441,3 +444,47 @@ def run_airy_banter_summary(
         "results": results,
         "summary_df": summary_df,
     }
+
+
+
+
+@contextmanager
+def get_reference_data(
+    filename: str,
+    release_tag: str,
+    data_type: str,
+) -> Generator[Path, None, None]:
+    """Read data file from reference repository"""
+
+    urls = {
+        "asset": (
+            "https://github.com/uksrc/ValSKA-reference-data/"
+            f"releases/download/{release_tag}/"
+        ),
+        "catalogue": (
+            "https://raw.githubusercontent.com/uksrc/ValSKA-reference-data/"
+            f"{release_tag}/catalogues/"
+        ),
+        "dataset": (
+            "https://raw.githubusercontent.com/uksrc/ValSKA-reference-data/"
+            f"{release_tag}/datasets/"
+        ),
+    }
+
+    if data_type not in urls:
+        raise ValueError(
+            f"Unknown data_type={data_type!r}. Must be one of {list(urls)}"
+        )
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        # Allow input filename to have local filesystem paths in it
+        relpath = PurePosixPath(filename)
+
+        path = Path(tmpdir) / relpath
+        path.parent.mkdir(parents=True, exist_ok=True)
+
+        url = f"{urls[data_type]}{relpath}"
+
+        urlretrieve(url, path)
+
+        yield path

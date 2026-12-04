@@ -1,9 +1,15 @@
 """Test notebook_helpers"""
 
+from pathlib import Path
+
 import numpy as np
 import pytest
 
-from valska.notebook_helpers import extract_vis, unpack_shape
+from valska.notebook_helpers import (
+    extract_vis,
+    get_reference_data,
+    unpack_shape,
+)
 
 # =========================
 # unpack_shape
@@ -139,3 +145,121 @@ def test_extract_vis_selects_all_rows_for_same_time_value():
     expected = uv.data_array[[0, 2], :, 0]
 
     np.testing.assert_array_equal(result, expected)
+
+
+def test_get_reference_data_dataset(monkeypatch, tmp_path):
+    """Dataset files are downloaded to the expected location."""
+
+    downloaded = {}
+
+    class DummyTempDir:
+        def __enter__(self):
+            return str(tmp_path)
+
+        def __exit__(self, *args):
+            return None
+
+    def mock_urlretrieve(url, filename):
+        downloaded["url"] = url
+        downloaded["filename"] = Path(filename)
+
+    monkeypatch.setattr(
+        "valska.notebook_helpers.tempfile.TemporaryDirectory",
+        DummyTempDir,
+    )
+    monkeypatch.setattr(
+        "valska.notebook_helpers.urlretrieve",
+        mock_urlretrieve,
+    )
+
+    filename = "gleam-field-1/gleam-field-1_quentin.uvh5"
+
+    with get_reference_data(
+        filename=filename,
+        release_tag="data-v0.1",
+        data_type="dataset",
+    ) as path:
+        expected_path = tmp_path / filename
+
+        assert path == expected_path
+        assert path.parent.exists()
+
+    assert downloaded["url"] == (
+        "https://raw.githubusercontent.com/"
+        "uksrc/ValSKA-reference-data/"
+        "data-v0.1/datasets/"
+        "gleam-field-1/"
+        "gleam-field-1_quentin.uvh5"
+    )
+
+    assert downloaded["filename"] == expected_path
+
+
+def test_get_reference_data_invalid_type():
+    with pytest.raises(
+        ValueError,
+        match="Unknown data_type",
+    ):
+        with get_reference_data(
+            filename="file.txt",
+            release_tag="data-v0.1",
+            data_type="junk",
+        ):
+            pass
+
+
+@pytest.mark.parametrize(
+    ("data_type", "expected"),
+    [
+        (
+            "asset",
+            "https://github.com/uksrc/ValSKA-reference-data/"
+            "releases/download/data-v0.1/file.dat",
+        ),
+        (
+            "catalogue",
+            "https://raw.githubusercontent.com/"
+            "uksrc/ValSKA-reference-data/"
+            "data-v0.1/catalogues/file.dat",
+        ),
+        (
+            "dataset",
+            "https://raw.githubusercontent.com/"
+            "uksrc/ValSKA-reference-data/"
+            "data-v0.1/datasets/file.dat",
+        ),
+    ],
+)
+def test_get_reference_data_url_construction(
+    monkeypatch,
+    tmp_path,
+    data_type,
+    expected,
+):
+    urls = []
+
+    class DummyTempDir:
+        def __enter__(self):
+            return str(tmp_path)
+
+        def __exit__(self, *args):
+            return None
+
+    monkeypatch.setattr(
+        "valska.notebook_helpers.tempfile.TemporaryDirectory",
+        DummyTempDir,
+    )
+
+    monkeypatch.setattr(
+        "valska.notebook_helpers.urlretrieve",
+        lambda url, filename: urls.append(url),
+    )
+
+    with get_reference_data(
+        filename="file.dat",
+        release_tag="data-v0.1",
+        data_type=data_type,
+    ):
+        pass
+
+    assert urls == [expected]
