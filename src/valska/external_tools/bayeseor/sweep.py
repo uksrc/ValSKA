@@ -269,7 +269,7 @@ def _render_and_write_array_scripts(
     )
 
     # GPU scripts
-    mode = "gpu_run"
+    mode = "gpu"
     bayeseor_command = prepare_bayeseor_commands(
         runner=runner,
         install=install,

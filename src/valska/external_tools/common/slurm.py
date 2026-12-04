@@ -4,15 +4,28 @@ from __future__ import annotations
 
 import shlex
 from collections.abc import Mapping
-from pathlib import Path, PurePath
+from pathlib import Path
+from typing import Literal, cast, get_args
 
 from valska.external_tools.common.runner import CondaRunner, ContainerRunner
 from valska.external_tools.common.utils import get_int_or_none, get_str_or_none
 
+_MODE = Literal["cpu", "gpu"]
 
-def _gpu_diag_block(mode: str) -> str:
+
+def _validate_mode(mode: str) -> _MODE:
+    """Validate mode against allowed values"""
+    allowed = get_args(_MODE)
+    if mode not in allowed:
+        raise ValueError(
+            f"mode must be one of: {', '.join(repr(m) for m in allowed)}"
+        )
+    return cast(_MODE, mode)
+
+
+def _gpu_diag_block(mode: _MODE) -> str:
     """Build GPU Diagnostics block"""
-    if mode != "gpu_run":
+    if mode != "gpu":
         return ""
     return """
 echo "===== GPU DIAGNOSTICS (begin) ====="
@@ -162,7 +175,7 @@ def _render_submit_script_body(
     tool_name: str,
     sbatch_block: str,
     prefix: str,
-    mode: str,
+    mode: _MODE,
     display_run_dir: str,
     display_config: str,
     inner_cmd: str,
@@ -173,16 +186,6 @@ def _render_submit_script_body(
     postprocess_block: str = "",
 ) -> str:
     """Render the common submit-script body used by point and array modes."""
-
-    # Eventually, there may need to be a safer way to recover the script path
-    script = next(
-        (
-            arg
-            for arg in shlex.split(inner_cmd)
-            if PurePath(arg).suffix == ".py"
-        ),
-        None,
-    )
 
     return f"""{sbatch_block}
 
@@ -209,7 +212,7 @@ echo "Hostname:          $(hostname)"
 echo "Working dir:       $(pwd)"
 echo "Run dir:           {display_run_dir}"
 echo "Config:            {display_config}"
-echo '{tool_name} script:  {script}'
+echo "Tool name:         {tool_name}"
 echo "Mode:              {mode}"
 echo "----------------------------------------"
 
@@ -298,7 +301,7 @@ def _build_submit_settings(
     command: str,
     slurm: Mapping[str, object],
     run_dir: Path,
-    mode: str,
+    job_name_suffix: str,
     tool_name: str,
 ) -> tuple[str, str]:
     """Build the job name and srun command."""
@@ -312,7 +315,7 @@ def _build_submit_settings(
     )
     job_name = (
         get_str_or_none(slurm, "job_name")
-        or f"{job_name_prefix}-{run_dir.name}-{mode}"
+        or f"{job_name_prefix}-{run_dir.name}-{job_name_suffix}"
     )
     mpi = get_str_or_none(slurm, "mpi", "pmi2") or "pmi2"
 
@@ -400,7 +403,7 @@ def render_submit_script(
                 (without the ``"#SBATCH "`` prefix)
 
     mode
-        Execution mode (cpu or gpu_run)
+        Execution mode (cpu or gpu)
     tool_name
         Name of the tool
 
@@ -427,12 +430,11 @@ def render_submit_script(
     """
     slurm = dict(slurm or {})
 
-    if mode not in {"cpu", "gpu_run"}:
-        raise ValueError("mode must be one of: 'cpu', 'gpu_run'")
+    mode = _validate_mode(mode)
 
     # Append the config name to the mode for the job_name.
     config_name = config_yaml.stem.removeprefix("config_")
-    mode_with_suffix = mode
+    mode_with_suffix = f"{mode}"
     if config_name != mode:
         mode_with_suffix = f"{mode}-{config_name}"
 
@@ -440,7 +442,7 @@ def render_submit_script(
         command=command,
         slurm=slurm,
         run_dir=run_dir,
-        mode=mode_with_suffix,
+        job_name_suffix=mode_with_suffix,
         tool_name=tool_name,
     )
 
@@ -492,22 +494,21 @@ def render_array_submit_script(
     slurm
         Slurm settings map. Usually derived from runtime_paths.yaml defaults plus CLI overrides.
     mode
-        Execution mode (cpu or gpu_run)
+        Execution mode (cpu or gpu)
     tool_name
         Name of the tool
 
     See also "render_submit_script" for more detailed docs.
     """
 
-    if mode not in {"cpu", "gpu_run"}:
-        raise ValueError("mode must be one of: 'cpu', 'gpu_run'")
+    mode = _validate_mode(mode)
 
     slurm = dict(slurm or {})
 
     # If there is a choice of config for a particular mode, then
     # append the selected config name (for the job_name).
     config_name = config_key.removesuffix("_config")
-    mode_with_suffix = mode
+    mode_with_suffix = f"{mode}"
     if config_name != mode:
         mode_with_suffix = f"{mode}-{config_name}"
 
@@ -515,7 +516,7 @@ def render_array_submit_script(
         command=command,
         slurm=slurm,
         run_dir=sweep_dir,
-        mode=mode_with_suffix,
+        job_name_suffix=mode_with_suffix,
         tool_name=tool_name,
     )
 

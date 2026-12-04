@@ -23,7 +23,7 @@ def _render_script(mode, runner) -> str:
 def test_render_submit_script_gpu_run_includes_non_blocking_gpu_diagnostics(
     runner,
 ):
-    script = _render_script("gpu_run", runner)
+    script = _render_script("gpu", runner)
 
     assert 'echo "Hostname:          $(hostname)"' in script
     assert (

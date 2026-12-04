@@ -412,7 +412,7 @@ def prepare_bayeseor_run(
         config_yaml = run_dir / f"config_{hyp}.yaml"
         dump_yaml(hyp_cfg, config_yaml)
 
-        mode = "gpu_run"
+        mode = "gpu"
         # Produce BayesEoR command
         bayeseor_command = prepare_bayeseor_commands(
             runner=runner,
