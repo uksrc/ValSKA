@@ -12,6 +12,7 @@ runs:
         init-shell: bash
         cache-environment: true
         cache-downloads: true
+        cache-environment-key: ${{ hashFiles('valska_env_base.yaml', 'pyproject.toml') }}
         condarc: |
           channels:
             - conda-forge
