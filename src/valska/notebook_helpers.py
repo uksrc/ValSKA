@@ -478,7 +478,11 @@ def get_reference_data(
         # Allow input filename to have local filesystem paths in it
         relpath = PurePosixPath(filename)
 
-        path = Path(tmpdir) / relpath
+        path = (Path(tmpdir) / relpath).resolve()
+        if not path.is_relative_to(Path(tmpdir).resolve()):
+            raise ValueError(
+                "filename must stay inside the temporary directory"
+            )
         path.parent.mkdir(parents=True, exist_ok=True)
 
         url = f"{urls[data_type]}{relpath}"
