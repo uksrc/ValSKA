@@ -242,7 +242,7 @@ def prepare_bayeseor_commands(
     run_py = install.install_path / install.run_script
 
     command_args = [
-        runner.python_exe,
+        *runner.python_exe,
         "-u",
         str(run_py),
     ]

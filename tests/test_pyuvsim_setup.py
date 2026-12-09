@@ -1,5 +1,6 @@
 import filecmp
 import json
+import shlex
 import shutil
 from copy import deepcopy
 from importlib.resources import path
@@ -318,6 +319,19 @@ def test_prepare_pyuvsim_run_beamcheck_missing_telescope_config(
         )
 
 
+def test_prepare_pyuvsim_run_requires_beamcheck_runner(
+    _pyuvsim_config,
+):
+    with pytest.raises(
+        ValueError,
+        match="beamcheck_runner",
+    ):
+        prepare_pyuvsim_run(
+            **_pyuvsim_config,
+            make_beam_check=True,
+        )
+
+
 def test_load_yaml_rejects_non_mapping(tmp_path):
     path = tmp_path / "list.yaml"
     path.write_text("- 1\n- 2\n", encoding="utf-8")
@@ -542,6 +556,23 @@ def test_prepare_pyuvsim_command_does_not_render_posixpath():
     assert "PosixPath(" not in command
     assert "WindowsPath(" not in command
     assert "/tmp/obsparam.yaml" in command
+
+
+def test_prepare_pyuvsim_command_escapes_python_string_literal():
+    command = prepare_pyuvsim_commands(
+        runner=CondaRunner(
+            conda_activate="source /opt/conda/etc/profile.d/conda.sh",
+            env_name="pyuvsim",
+        ),
+        install=PyuvsimInstall(),
+        config_yaml=Path('/tmp/file"withquote\backslash.yaml'),
+    )
+
+    expected_literal = '/tmp/file\\"withquote\\backslash.yaml'
+    assert expected_literal in command
+
+    pycode = shlex.split(command)[3]
+    compile(pycode, "<test>", "exec")
 
 
 def test_beamcheck_postprocess_command():

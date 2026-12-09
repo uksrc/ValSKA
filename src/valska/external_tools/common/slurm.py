@@ -542,7 +542,7 @@ def render_array_submit_script(
     setup_block = f"""
 TASKS_JSON={shlex.quote(str(tasks_json))}
 TASK_INDEX="${{SLURM_ARRAY_TASK_ID:?SLURM_ARRAY_TASK_ID must be set for array submission}}"
-eval "$({shlex.quote(runner.python_exe)} - "$TASKS_JSON" "$TASK_INDEX" {shlex.quote(config_key)} <<'PY'
+eval "$({shlex.join(runner.python_exe)} - "$TASKS_JSON" "$TASK_INDEX" {shlex.quote(config_key)} <<'PY'
 import json
 import shlex
 import sys

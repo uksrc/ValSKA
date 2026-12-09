@@ -31,18 +31,29 @@ class CondaRunner:
     """
 
     conda_activate: (
-        str  # e.g. "source /path/to/miniconda3/etc/profile.d/conda.sh"
+        str | None  # e.g. "source /path/to/miniconda3/etc/profile.d/conda.sh"
     )
-    env_name: str  # e.g. "bayeseor"
+    env_name: str | None  # e.g. "bayeseor"
 
     @property
     def bash_prefix(self) -> str:
         """Return shell lines to activate the conda environment."""
+
+        # TODO: replace these with a new SystemRunner which
+        # doesn't activate a new conda environment.
+        if not self.conda_activate and not self.env_name:
+            return ""
+
+        if not self.conda_activate or not self.env_name:
+            raise ValueError(
+                "conda_activate and env_name must both be set, or both be None"
+            )
+
         return f"{self.conda_activate}\nconda activate {self.env_name}\n"
 
     @property
-    def python_exe(self) -> str:
-        return "python"
+    def python_exe(self) -> list[str]:
+        return ["python"]
 
 
 @dataclass(frozen=True)
@@ -67,5 +78,16 @@ class ContainerRunner:
         return ""
 
     @property
-    def python_exe(self) -> str:
-        return "python  # TODO: container exec wrapper"
+    def python_exe(self) -> list[str]:
+
+        bind_args = []
+        for path in self.bind_paths:
+            bind_args.extend(["--bind", str(path)])
+
+        return [
+            self.apptainer_exe,
+            "exec",
+            *bind_args,
+            str(self.image_path),
+            "python",
+        ]

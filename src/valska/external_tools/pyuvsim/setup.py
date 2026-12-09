@@ -248,13 +248,13 @@ def prepare_pyuvsim_commands(
     pyuvsim_code = (
         f"import {install.run_module}; "
         f"{install.run_module}.{install.run_function}"
-        f'("{config_yaml}", '
+        f"({json.dumps(str(config_yaml))}, "
         "quiet=False, "
         "block_nonroot_stdout=True)"
     )
 
     command_args = [
-        runner.python_exe,
+        *runner.python_exe,
         "-u",
         "-c",
         pyuvsim_code,
@@ -276,17 +276,22 @@ def beamcheck_postprocess_command(
 ) -> str:
     """Return the beamcheck postprocessing command."""
 
-    prefix = runner.bash_prefix
-    python_exe = runner.python_exe
+    cmd = [
+        *runner.python_exe,
+        "-m",
+        "valska.beam_metrics",
+        str(uvh5_path),
+        str(obsparam_yaml),
+        "--log-suffix",
+        log_suffix,
+        "--fig-suffix",
+        fig_suffix,
+    ]
 
     return (
         'echo "Running post-processing..."'
-        f"\n\n{prefix}"
-        f"\n{python_exe} -m valska.beam_metrics "
-        f"{shlex.quote(str(uvh5_path))} "
-        f"{shlex.quote(str(obsparam_yaml))} "
-        f"--log-suffix {shlex.quote(log_suffix)} "
-        f"--fig-suffix {shlex.quote(fig_suffix)}"
+        f"\n\n{runner.bash_prefix}"
+        f"\n{shlex.join(cmd)}"
     )
 
 
@@ -429,8 +434,17 @@ def prepare_pyuvsim_run(
         slurm_cpu=slurm_cpu,
     )
 
+    # Beamcheck can only run when a runner is specified
+    if make_beam_check and beamcheck_runner is None:
+        raise ValueError(
+            "beamcheck_runner must be provided when make_beam_check=True"
+        )
+
     # If needed prepare the submit script for the zenith test
-    if make_beam_check and beamcheck_runner is not None:
+    if make_beam_check:
+        # Double check (for type checking)
+        assert beamcheck_runner is not None
+
         outputs["obsparam_beamcheck_yaml"] = (
             run_dir / "obsparam_beamcheck.yaml"
         )
