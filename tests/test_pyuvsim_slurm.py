@@ -2,46 +2,58 @@ from pathlib import Path
 
 import pytest
 
-from valska.external_tools.pyuvsim.runner import (
-    CondaRunner,
-    pyuvsimInstall,
-)
+from valska.external_tools.common.runner import CondaRunner
+from valska.external_tools.pyuvsim.runner import PyuvsimInstall
 from valska.external_tools.pyuvsim.slurm import render_submit_script
 
 
-def _render_script(mode: str) -> str:
-    return render_submit_script(
-        runner=CondaRunner(
-            conda_activate="source /opt/conda/etc/profile.d/conda.sh",
-            env_name="pyuvsim",
-        ),
-        install=pyuvsimInstall(install_path=Path("/opt/pyuvsim")),
-        config_yaml=Path("/tmp/config.yaml"),
-        run_dir=Path("/tmp/run"),
-        slurm={"partition": "standard", "cpus_per_task": 4, "ntasks": 1},
-        mode=mode,
-    )
+def test_slurm_module_still_importable():
+    import valska.external_tools.pyuvsim.slurm
+
+    assert valska.external_tools.pyuvsim.slurm is not None
 
 
-def test_render_submit_script_fails_if_not_simulate():
-    with pytest.raises(ValueError):
-        _render_script("cpu")
-
-
-class TestSimulateStep:
-    def test_render_submit_script_returns_script(self, simulate_script):
-        assert simulate_script.startswith("#!/bin/bash")
-        assert "#SBATCH" in simulate_script
-
-    def test_render_submit_script_has_specified_conda_setup(
-        self, simulate_script
+def test_render_submit_script_warns_deprecated_api():
+    with pytest.warns(
+        DeprecationWarning,
+        match="deprecated",
     ):
-        assert (
-            "source /opt/conda/etc/profile.d/conda.sh\nconda activate pyuvsim"
-            in simulate_script
+        render_submit_script(
+            install=PyuvsimInstall(),
+            runner=CondaRunner(
+                "source /opt/conda/etc/profile.d/conda.sh",
+                "pyuvsim",
+            ),
+            config_yaml=Path("/tmp/config.yaml"),
+            run_dir=Path("/tmp/run"),
         )
 
-    def test_render_submit_script_has_specified_partition(
-        self, simulate_script
-    ):
-        assert "#SBATCH --partition=standard" in simulate_script
+
+def test_render_submit_script_accepts_legacy_signature():
+    script = render_submit_script(
+        install=PyuvsimInstall(),
+        runner=CondaRunner(
+            "source /opt/conda/etc/profile.d/conda.sh",
+            "pyuvsim",
+        ),
+        config_yaml=Path("/tmp/config.yaml"),
+        run_dir=Path("/tmp/run"),
+        mode="simulate",
+    )
+
+    assert "run_uvsim" in script
+
+
+def test_render_submit_script_maps_simulate_mode_to_cpu():
+    script = render_submit_script(
+        install=PyuvsimInstall(),
+        runner=CondaRunner(
+            "source /opt/conda/etc/profile.d/conda.sh",
+            "pyuvsim",
+        ),
+        config_yaml=Path("/tmp/config.yaml"),
+        run_dir=Path("/tmp/run"),
+        mode="simulate",
+    )
+
+    assert "timing-cpu-" in script

@@ -33,7 +33,7 @@ The BayesEoR workflow in ValSKA is designed to satisfy the following principles:
   walltime or preemption.
 
 - **HPC appropriateness**
-  The workflow should integrate cleanly with batch schedulers (SLURM), avoid
+  The workflow should integrate cleanly with batch schedulers (Slurm), avoid
   hidden state, and respect site policies.
 
 To achieve this, ValSKA enforces a strict separation between **preparation**
@@ -54,7 +54,7 @@ valska-bayeseor-prepare
 This phase:
 
 - renders BayesEoR configuration YAML files from templates
-- writes SLURM submit scripts for each execution stage
+- writes Slurm submit scripts for each execution stage
 - creates a structured run directory under the ValSKA results root
 - writes a `manifest.json` capturing full provenance
 
@@ -84,7 +84,7 @@ valska-bayeseor-submit <run_dir>
 This phase:
 
 - reads an existing prepared run directory
-- submits SLURM jobs using the generated scripts
+- submits Slurm jobs using the generated scripts
 - enforces job dependencies explicitly
 - records submitted job IDs in `jobs.json`
 
@@ -156,7 +156,7 @@ submit_<hyp>_gpu_run.sh
 ```
 
 GPU jobs depend explicitly on the successful completion of the CPU stage
-using SLURM `afterok` dependencies.
+using Slurm `afterok` dependencies.
 
 ---
 
@@ -170,7 +170,7 @@ Contains:
 - template name or path
 - BayesEoR repository path
 - runtime configuration
-- SLURM parameters
+- Slurm parameters
 - applied overrides (e.g. FWHM perturbations)
 - paths to all generated artefacts
 
@@ -185,7 +185,7 @@ It is treated as immutable.
 Written at *submit time*.
 
 Contains:
-- SLURM job IDs
+- Slurm job IDs
 - submission timestamps
 - dependency structure
 - exact `sbatch` commands used

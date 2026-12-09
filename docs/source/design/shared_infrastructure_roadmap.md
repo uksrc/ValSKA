@@ -79,11 +79,11 @@ Based on the BayesEoR implementation and the pyuvsim patterns described in the T
 | Run directory creation | `setup.py` | `setup.py` | High |
 | Manifest writing | `setup.py` | `setup.py` | High |
 | Jobs.json writing | `submit.py` | `submit.py` | High |
-| SLURM submission | `submit.py` | `submit.py` | High |
+| Slurm submission | `submit.py` | `submit.py` | High |
 | Runner definitions | `runner.py` | `runner.py` | Medium |
 | Template utilities | `templates.py` | `templates.py` | High |
 | Configuration loading | `cli_prepare.py` | `cli_prepare.py` | Medium |
-| SLURM directive handling | `slurm.py` | `slurm.py` | Medium |
+| Slurm directive handling | `slurm.py` | `slurm.py` | Medium |
 | UTC timestamp helpers | Multiple files | Multiple files | High |
 | Dry-run semantics | CLI files | CLI files | Medium |
 
@@ -100,7 +100,7 @@ src/valska/external_tools/
 │   ├── run_directory.py      # Run directory creation and validation
 │   ├── manifest.py           # Manifest reading/writing
 │   ├── jobs.py               # Jobs.json reading/writing
-│   ├── slurm.py              # SLURM submission utilities
+│   ├── slurm.py              # Slurm submission utilities
 │   ├── runner.py             # Base runner classes
 │   ├── templates.py          # Template discovery utilities
 │   ├── config.py             # Configuration loading and merging
@@ -313,7 +313,7 @@ def has_submitted_stage(jobs: dict[str, Any] | None, stage: str) -> bool:
 
 #### 3.2.4 `core/slurm.py`
 
-**Responsibility:** SLURM job submission and output parsing.
+**Responsibility:** Slurm job submission and output parsing.
 
 **Candidate functions:**
 
@@ -341,7 +341,7 @@ def submit_script(
     dry_run: bool = False,
 ) -> str | None:
     """
-    Submit a SLURM script and return the job ID.
+    Submit a Slurm script and return the job ID.
 
     Parameters
     ----------
@@ -382,7 +382,7 @@ def parse_job_id(sbatch_output: str) -> str:
 
 def build_dependency_string(job_ids: list[str], mode: str = "afterok") -> str:
     """
-    Build a SLURM dependency string.
+    Build a Slurm dependency string.
 
     Parameters
     ----------
@@ -569,7 +569,7 @@ def merge_slurm_config(
     cli_overrides: dict[str, Any],
 ) -> dict[str, Any]:
     """
-    Merge SLURM configuration with precedence: CLI > tool config > defaults.
+    Merge Slurm configuration with precedence: CLI > tool config > defaults.
 
     None values in higher-precedence layers suppress the key.
     """
@@ -690,7 +690,7 @@ Before beginning migration:
 
 ---
 
-### 4.5 Phase 4: Extract SLURM submission (medium risk)
+### 4.5 Phase 4: Extract Slurm submission (medium risk)
 
 **Scope:** `core/slurm.py`
 
@@ -776,7 +776,7 @@ src/valska/external_tools/pyuvsim/
 ├── cli_prepare.py      # Argument parsing, tool-specific logic
 ├── cli_submit.py       # Thin wrapper around core submission
 ├── runner.py           # Tool-specific install class (if needed)
-├── slurm.py            # SLURM script generation (tool-specific)
+├── slurm.py            # Slurm script generation (tool-specific)
 ├── templates.py        # Thin wrapper around core templates
 └── templates/
 ```

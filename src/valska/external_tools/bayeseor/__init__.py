@@ -2,8 +2,8 @@
 BayesEoR integration helpers.
 
 Primary entry points:
-- prepare_bayeseor_run: render a BayesEoR config + SLURM submit script into a ValSKA results dir.
-- submit_bayeseor_run: submit a prepared BayesEoR run directory to SLURM.
+- prepare_bayeseor_run: render a BayesEoR config + Slurm submit script into a ValSKA results dir.
+- submit_bayeseor_run: submit a prepared BayesEoR run directory to Slurm.
 - get_template_path: access shipped validation templates.
 """
 

@@ -45,7 +45,7 @@ Quick copy‑paste examples
 What the checker prints (sections)
 - manifest — the generated `manifest.json` (pretty-printed).
 - jobs — `jobs.json` (if present).
-- scripts — SLURM submit scripts / `submit*.sh` / `*.sbatch` (heads).
+- scripts — Slurm submit scripts / `submit*.sh` / `*.sbatch` (heads).
 - yaml — rendered template YAMLs (heads).
 - artefacts — files referenced by manifest (heads, textual or marked binary).
 

@@ -4,7 +4,7 @@ This page is a practical, “example gallery”-style guide to running BayesEoR 
 
 It is written to be:
 - copy/paste friendly (commands shown as fenced code blocks)
-- HPC-friendly (explicit about dry-runs, SLURM submission, and dependencies)
+- HPC-friendly (explicit about dry-runs, Slurm submission, and dependencies)
 - reproducible (paths, templates, and variants recorded in manifests)
 
 If you are new, start with **Quick Start**. If you are iterating on a validation campaign, use **Detailed examples**.
@@ -72,7 +72,7 @@ Runtime configuration in your ValSKA checkout:
   - optionally set extra `data.named_roots.<name>` entries and pass `--data-root-key <name>` when different dataset families live under different directories
   - set `bayeseor.repo_path` to your local BayesEoR clone
   - set `bayeseor.conda_sh` and `bayeseor.conda_env`
-  - set CPU and GPU SLURM defaults for your site
+  - set CPU and GPU Slurm defaults for your site
 - obtain or generate the UVH5 dataset you want to analyse
 - if you are using one of the example commands below, replace the example `--data` value with a dataset path that actually exists on your system
 
@@ -169,7 +169,7 @@ What this command does:
 
 - creates a run directory containing:
 - BayesEoR config YAML(s)
-- SLURM submit scripts for CPU and GPU stages
+- Slurm submit scripts for CPU and GPU stages
 - a manifest recording provenance and resolved paths
 
 Dry-run example:
@@ -253,7 +253,7 @@ If you use the split CPU/GPU path, make sure:
 
 - your CPU stage has already produced the required precompute outputs
 - `jobs.json` exists for each point if you expect ValSKA to reuse recorded CPU job ids
-- your site-specific SLURM defaults in `runtime_paths.yaml` are correct before submission
+- your site-specific Slurm defaults in `runtime_paths.yaml` are correct before submission
 
 Dry-run submission (show `sbatch` commands but do not submit):
 
@@ -269,9 +269,9 @@ valska-bayeseor-sweep \
   --submit-dry-run
 ```
 
-#### SLURM walltime overrides
+#### Slurm walltime overrides
 
-Use `--cpu-time` and `--gpu-time` to set the SLURM walltime for one sweep
+Use `--cpu-time` and `--gpu-time` to set the Slurm walltime for one sweep
 without editing `runtime_paths.yaml`:
 
 ```bash
@@ -298,7 +298,7 @@ valska-bayeseor-sweep \
 - The two options are independent. Omitting one keeps that stage's configured
   walltime, so `--gpu-time 1-00:00:00` alone changes only the GPU scripts.
 - Values use the same format as `valska-bayeseor-prepare --cpu-time` and
-  `--gpu-time` and are passed to SLURM unchanged. When setting walltimes in
+  `--gpu-time` and are passed to Slurm unchanged. When setting walltimes in
   `runtime_paths.yaml`, quote them (for example `time: "12:00:00"`), because
   YAML can read unquoted `HH:MM:SS` values as numbers.
 - `--dry-run` reports the resolved `cpu_time` and `gpu_time`.
@@ -340,7 +340,7 @@ launch GPU work separately from CPU precompute.
 Important:
 
 - this split CPU-then-GPU workflow is useful for recovery and explicit control
-- on some SLURM sites, later GPU submission can be sensitive to how CPU job
+- on some Slurm sites, later GPU submission can be sensitive to how CPU job
   dependencies are handled
 - for a first end-to-end run, `valska-bayeseor-sweep --submit all` is usually
   the safest path
@@ -573,7 +573,7 @@ valska-bayeseor-sweep \
 
 This writes:
 - sweep manifest: `.../_sweeps/<sweep_id>/sweep_manifest.json`
-- per-point run dirs containing `manifest.json`, configs, and SLURM scripts
+- per-point run dirs containing `manifest.json`, configs, and Slurm scripts
 
 ### E) Submit CPU+GPU together (fresh sweep)
 
@@ -847,7 +847,7 @@ valska-bayeseor-submit /share/.../_sweeps/sweep_test2/validation_achromatic_Gaus
 ```
 
 ### J) Monitoring jobs
-Common SLURM checks:
+Common Slurm checks:
 
 ```bash
 squeue -u $USER
@@ -992,7 +992,7 @@ Ambiguous older patterns like `GLEAM_beam` are rejected to prevent silent misrou
 ## Notes for UKSRC users
 
 - Keep beam/sky labels stable across campaigns. Your analysis notebooks, plots, and archiving will thank you.
-- Prefer `--submit-dry-run` before real submissions when testing new templates or SLURM settings.
+- Prefer `--submit-dry-run` before real submissions when testing new templates or Slurm settings.
 - For large sweeps, consider committing a standard `bayeseor.sweep.fwhm_fracs` set in runtime_paths.yaml
   and only override with `--fwhm-fracs` for special experiments.
 - If you run into walltime, MultiNest is typically resumable; ValSKA supports resubmission patterns

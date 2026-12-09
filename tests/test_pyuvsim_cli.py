@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from valska.external_tools.common.submit import SbatchError
 from valska.external_tools.pyuvsim import (
     cli_prepare,
     cli_submit,
@@ -136,7 +137,7 @@ class TestCLISubmit:
         reports a submission error via exit code 4.
 
         Implementation detail:
-        - submit_mod._run_sbatch is the internal helper that would invoke the
+        - submit_mod.run_sbatch is the internal helper that would invoke the
         system's "sbatch" to schedule a job. Replace it with a stub that
         raises submit_mod.SbatchError to emulate a failed submission.
         - monkeypatch.setattr ensures the original function is restored after the
@@ -148,11 +149,11 @@ class TestCLISubmit:
 
         def _raise_sbatch(*_args, **_kwargs):
             # Emulate a scheduler failure (sbatch error)
-            raise submit_mod.SbatchError("boom")
+            raise SbatchError("boom")
 
         # Replace the real sbatch invocation with the failing stub. Tests should
         # observe that the CLI returns the expected failure code (4).
-        monkeypatch.setattr(submit_mod, "_run_sbatch", _raise_sbatch)
+        monkeypatch.setattr(submit_mod, "run_sbatch", _raise_sbatch)
         code = cli_submit.main([str(run_dir)])
         assert code == 4
 

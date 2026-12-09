@@ -24,7 +24,7 @@ bayeseor:
   # Path to a local clone of BayesEoR used to locate scripts/run-analysis.py
   repo_path: /path/to/BayesEoR
 
-  # Conda settings used inside SLURM scripts (non-interactive shells)
+  # Conda settings used inside Slurm scripts (non-interactive shells)
   # Example (miniconda):
   conda_sh: "source /path/to/miniconda3/etc/profile.d/conda.sh"
   # Example (anaconda):
@@ -39,7 +39,7 @@ bayeseor:
 
   # Submission defaults (used by valska-bayeseor-submit)
   submit:
-    # SLURM submission executable; override if your site wraps sbatch
+    # Slurm submission executable; override if your site wraps sbatch
     sbatch_exe: sbatch
 
     # Where job submission metadata is recorded (relative to results_root or CWD,
@@ -70,7 +70,7 @@ bayeseor:
     #   - "--mail-type=FAIL"
     #   - "--mail-user=<you@domain>"
 
-  # Preferred: stage-specific SLURM defaults (CPU stages)
+  # Preferred: stage-specific Slurm defaults (CPU stages)
   slurm_defaults_cpu:
     # partition: cpu                  # optional
     # constraint: <constraint_name>   # optional
@@ -85,7 +85,7 @@ bayeseor:
     # extra_sbatch:
     #   - "--account=<account>"
 
-  # Preferred: stage-specific SLURM defaults (GPU stages)
+  # Preferred: stage-specific Slurm defaults (GPU stages)
   slurm_defaults_gpu:
     # partition: a100_gpu             # optional
     # constraint: <constraint_name>   # optional

@@ -347,73 +347,73 @@ def build_parser() -> argparse.ArgumentParser:
         help="Override a top-level YAML key in the template (repeatable).",
     )
 
-    # SLURM options are primarily configured via runtime_paths.yaml, but we allow overrides.
+    # Slurm options are primarily configured via runtime_paths.yaml, but we allow overrides.
     parser.add_argument(
         "--cpu-partition",
         type=str,
         default=None,
-        help="SLURM partition override for CPU stage.",
+        help="Slurm partition override for CPU stage.",
     )
     parser.add_argument(
         "--cpu-constraint",
         type=str,
         default=None,
-        help="SLURM constraint override for CPU stage.",
+        help="Slurm constraint override for CPU stage.",
     )
     parser.add_argument(
         "--cpu-time",
         type=str,
         default=None,
-        help="SLURM time override for CPU stage.",
+        help="Slurm time override for CPU stage.",
     )
     parser.add_argument(
         "--cpu-mem",
         type=str,
         default=None,
-        help="SLURM mem override for CPU stage.",
+        help="Slurm mem override for CPU stage.",
     )
     parser.add_argument(
         "--cpu-cpus-per-task",
         type=int,
         default=None,
-        help="SLURM cpus-per-task for CPU stage.",
+        help="Slurm cpus-per-task for CPU stage.",
     )
 
     parser.add_argument(
         "--gpu-partition",
         type=str,
         default=None,
-        help="SLURM partition override for GPU stage.",
+        help="Slurm partition override for GPU stage.",
     )
     parser.add_argument(
         "--gpu-constraint",
         type=str,
         default=None,
-        help="SLURM constraint override for GPU stage.",
+        help="Slurm constraint override for GPU stage.",
     )
     parser.add_argument(
         "--gpu-time",
         type=str,
         default=None,
-        help="SLURM time override for GPU stage.",
+        help="Slurm time override for GPU stage.",
     )
     parser.add_argument(
         "--gpu-mem",
         type=str,
         default=None,
-        help="SLURM mem override for GPU stage.",
+        help="Slurm mem override for GPU stage.",
     )
     parser.add_argument(
         "--gpu-gres",
         type=str,
         default=None,
-        help="SLURM gres override for GPU stage.",
+        help="Slurm gres override for GPU stage.",
     )
     parser.add_argument(
         "--gpu-cpus-per-task",
         type=int,
         default=None,
-        help="SLURM cpus-per-task for GPU stage.",
+        help="Slurm cpus-per-task for GPU stage.",
     )
 
     parser.add_argument(
@@ -454,7 +454,7 @@ def _parse_overrides(kvs: list[str]) -> dict[str, str]:
 
 def _slurm_defaults(runtime: dict[str, Any], profile: str) -> dict[str, Any]:
     """
-    Extract SLURM defaults from runtime_paths.yaml.
+    Extract Slurm defaults from runtime_paths.yaml.
 
     Passes through ALL keys from the config to support any SBATCH directive.
     Only truly universal defaults are set here; cluster-specific options
@@ -674,7 +674,7 @@ def main(argv: list[str] | None = None) -> int:
         variant = _derive_variant_from_template_path(Path(template_yaml))
         variant_src = "auto(template)"
 
-    # SLURM defaults + overrides
+    # Slurm defaults + overrides
     slurm_cpu = _slurm_defaults(runtime, "cpu")
     slurm_gpu = _slurm_defaults(runtime, "gpu")
 
@@ -767,7 +767,7 @@ def main(argv: list[str] | None = None) -> int:
             f"  conda:              env={conda_env} {colors.source(conda_src)}"
         )
         print(f"  run_dir (preview):  {colors.path(preview_run_dir)}")
-        print("\n" + colors.heading("[DRY RUN] SLURM defaults to be written:"))
+        print("\n" + colors.heading("[DRY RUN] Slurm defaults to be written:"))
         print(f"  cpu: {slurm_cpu}")
         print(f"  gpu: {slurm_gpu}")
         print("\n" + colors.success("[DRY RUN] No files will be created."))

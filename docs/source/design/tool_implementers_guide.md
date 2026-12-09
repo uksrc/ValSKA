@@ -1,8 +1,8 @@
 # Tool Implementer's Guide
 
-**Version:** 1.0.0-draft
+**Version:** 1.1.0-draft
 **Status:** Draft
-**Last updated:** 2026-01-21
+**Last updated:** 2026-11-26
 
 ---
 
@@ -19,7 +19,7 @@ This guide is intended for developers who:
 - Are adding a new external tool to ValSKA
 - Have read the External Tool Integration Specification
 - Are familiar with Python packaging and CLI development
-- Understand SLURM batch scheduling concepts
+- Understand Slurm batch scheduling concepts
 
 ### 1.3 Running example
 
@@ -97,23 +97,38 @@ touch src/valska/external_tools/pyuvsim/cli_submit.py
 touch src/valska/external_tools/pyuvsim/setup.py
 touch src/valska/external_tools/pyuvsim/submit.py
 touch src/valska/external_tools/pyuvsim/runner.py
-touch src/valska/external_tools/pyuvsim/slurm.py
 touch src/valska/external_tools/pyuvsim/templates.py
 ```
+
+Most new tools should reuse the shared infrastructure in:
+- `valska.external_tools.common.runner`
+- `valska.external_tools.common.slurm`
+- `valska.external_tools.common.submit`
+
+and therefore do not normally require a tool-specific `slurm.py`. Create a tool-specific 
+`slurm.py` only if the shared Slurm rendering framework cannot support a genuinely 
+tool-specific requirement.
 
 ### 3.2 File responsibilities
 
 | File | Responsibility |
-|------|----------------|
+|--------|--------|
 | `__init__.py` | Public API exports |
-| `cli_prepare.py` | CLI entry point for `valska-pyuvsim-prepare` |
-| `cli_submit.py` | CLI entry point for `valska-pyuvsim-submit` |
-| `setup.py` | Core prepare logic (run directory creation, manifest writing) |
-| `submit.py` | Core submit logic (SLURM interaction, jobs.json writing) |
-| `runner.py` | Runner class definitions (CondaRunner, ContainerRunner) |
-| `slurm.py` | SLURM submit script generation |
+| `cli_prepare.py` | CLI entry point for `valska-<tool>-prepare` |
+| `cli_submit.py` | CLI entry point for `valska-<tool>-submit` |
+| `setup.py` | Run preparation, configuration generation, command generation and manifest creation |
+| `submit.py` | Tool-specific submission plan, workflow stages and submission options |
+| `runner.py` | Optional tool-specific installation metadata extending the shared runner framework |
 | `templates.py` | Template discovery and loading utilities |
 | `templates/` | Shipped configuration templates |
+
+The following infrastructure is shared across tools:
+
+| Module | Responsibility |
+|----------|----------|
+| `common.runner` | Shared runner abstractions (`ToolInstall`, `CondaRunner`, `ContainerRunner`) |
+| `common.slurm` | Shared Slurm rendering |
+| `common.submit` | Shared submission orchestration, jobs.json handling and history tracking |
 
 ### 3.3 Register entry points
 
@@ -145,7 +160,7 @@ The prepare phase:
 3. Resolves paths and merges overrides
 4. Creates the run directory
 5. Writes tool configuration files
-6. Generates SLURM submit scripts
+6. Generates Slurm submit scripts
 7. Writes `manifest.json`
 
 ### 4.2 CLI argument design
@@ -217,23 +232,23 @@ def build_parser() -> argparse.ArgumentParser:
         help="Override results root directory.",
     )
 
-    # SLURM overrides
+    # Slurm overrides
     parser.add_argument(
         "--partition",
-        help="SLURM partition override.",
+        help="Slurm partition override.",
     )
     parser.add_argument(
         "--time",
-        help="SLURM time limit override.",
+        help="Slurm time limit override.",
     )
     parser.add_argument(
         "--cpus-per-task",
         type=int,
-        help="SLURM CPUs per task override.",
+        help="Slurm CPUs per task override.",
     )
     parser.add_argument(
         "--mem",
-        help="SLURM memory override.",
+        help="Slurm memory override.",
     )
 
     # Execution control
@@ -365,7 +380,7 @@ def write_manifest(
         "config_yaml": str(config_path.resolve()),
         "template_name": template_name,
 
-        # SLURM configuration by stage
+        # Slurm configuration by stage
         "slurm": {
             "simulate": slurm_config,
         },
@@ -381,146 +396,133 @@ def write_manifest(
     return manifest_path
 ```
 
-### 4.6 Generating SLURM submit scripts
+### 4.6 Generating Slurm submit scripts
 
-Create the submit script generator:
+Most tools should use the shared Slurm renderer, e.g. accessed using `render_submit_script`, provided by:
 
 ```python
-# filepath: src/valska/external_tools/pyuvsim/slurm.py
-
-from pathlib import Path
-from typing import Any
-
-from .runner import CondaRunner, ContainerRunner
-
-def render_submit_script(
-    *,
-    runner: CondaRunner | ContainerRunner,
-    config_yaml: Path,
-    run_dir: Path,
-    slurm: dict[str, Any],
-) -> str:
-    """
-    Render a SLURM submit script for pyuvsim.
-
-    Parameters
-    ----------
-    runner
-        Execution environment (conda or container).
-    config_yaml
-        Path to pyuvsim configuration file.
-    run_dir
-        Run directory for outputs and logs.
-    slurm
-        SLURM directives. Keys set to None are omitted.
-    """
-
-    lines = ["#!/bin/bash"]
-
-    # Job name
-    job_name = slurm.get("job_name") or f"pyuvsim_{run_dir.name}"
-    lines.append(f"#SBATCH --job-name={job_name}")
-
-    # Output logs
-    output = slurm.get("output") or run_dir / "slurm-%j.out"
-    lines.append(f"#SBATCH --output={output}")
-
-    # Resource directives (only emit if not None)
-    directive_map = {
-        "partition": "--partition",
-        "constraint": "--constraint",
-        "qos": "--qos",
-        "account": "--account",
-        "time": "--time",
-        "mem": "--mem",
-        "nodes": "--nodes",
-        "ntasks": "--ntasks",
-        "cpus_per_task": "--cpus-per-task",
-    }
-
-    for key, directive in directive_map.items():
-        value = slurm.get(key)
-        if value is not None:
-            lines.append(f"#SBATCH {directive}={value}")
-
-    # Extra directives
-    for extra in slurm.get("extra_sbatch", []):
-        lines.append(f"#SBATCH {extra}")
-
-    lines.append("")
-    lines.append("set -euo pipefail")
-    lines.append("")
-
-    # Diagnostic output
-    lines.append("echo '=== Job Information ==='")
-    lines.append("echo \"Job ID: $SLURM_JOB_ID\"")
-    lines.append("echo \"Node: $(hostname)\"")
-    lines.append(f"echo \"Run directory: {run_dir}\"")
-    lines.append(f"echo \"Config: {config_yaml}\"")
-    lines.append("echo \"Start time: $(date -u +'%Y-%m-%dT%H:%M:%SZ')\"")
-    lines.append("echo")
-    lines.append("")
-
-    # Environment setup
-    if isinstance(runner, CondaRunner):
-        lines.append("# Activate conda environment")
-        lines.append(runner.conda_sh)
-        lines.append(f"conda activate {runner.conda_env}")
-        lines.append("")
-
-        # Execution command
-        lines.append("# Run pyuvsim")
-        lines.append(f"cd {run_dir}")
-        lines.append(f"python -m pyuvsim.uvsim {config_yaml}")
-
-    elif isinstance(runner, ContainerRunner):
-        lines.append("# Run via container")
-        bind_opts = f"--bind {runner.container_bind}" if runner.container_bind else ""
-        lines.append(
-            f"apptainer exec {bind_opts} {runner.container_image} "
-            f"python -m pyuvsim.uvsim {config_yaml}"
-        )
-
-    lines.append("")
-    lines.append("echo")
-    lines.append("echo \"End time: $(date -u +'%Y-%m-%dT%H:%M:%SZ')\"")
-    lines.append("echo '=== Job Complete ==='")
-
-    return "\n".join(lines)
+valska.external_tools.common.slurm
 ```
+
+The shared renderer handles:
+
+- SBATCH directive generation.
+- Conda activation.
+- Array jobs.
+- Diagnostics logging.
+- Timing files.
+- Command execution wrappers.
+
+Rather than generating Slurm scripts directly, tool integrations should focus on generating the commands that need to be executed.
+
+For example:
+
+```python
+commands = prepare_mytool_commands(...)
+```
+
+The shared renderer then embeds these commands within a standardised Slurm script.
+
+Tools should only implement their own Slurm renderer if they require behaviour that cannot reasonably be represented using the shared framework.
+
+As a rule:
+
+- Tools generate commands.
+- The shared framework generates Slurm scripts.
+
+
+#### Selecting an execution mode
+
+The shared Slurm renderer requires a mode describing the execution resources needed by the job.
+
+Typical values are:
+
+```text
+cpu
+gpu
+```
+
+The mode controls Slurm-specific behaviour such as:
+
+- GPU resource directives.
+- GPU diagnostics.
+- Environment setup.
+- Resource reporting.
+
+The mode does not describe workflow semantics.
+
+For example:
+
+```python
+render_submit_script(
+    mode="gpu",
+    ...
+)
+```
+
+does not imply that the associated workflow stage is called `gpu`.
+
+A workflow may contain stages such as:
+
+```text
+cpu_precompute
+simulate
+```
+
+while still rendering scripts with either `cpu` or `gpu` execution modes.
+
 
 ### 4.7 Runner definitions
 
-Define your runner classes:
+Most tools should reuse the shared runner abstractions provided by:
 
 ```python
-# filepath: src/valska/external_tools/pyuvsim/runner.py
+from valska.external_tools.common.runner import (
+    ToolInstall,
+    CondaRunner,
+    ContainerRunner,
+)
+```
 
+`CondaRunner` and `ContainerRunner` provide common execution environments that can be shared across multiple tools.
+Avoid creating tool-specific copies of `CondaRunner` or `ContainerRunner` unless genuinely new execution behaviour is required.
+
+
+Tool-specific runner modules should normally only extend the `ToolInstall` class which defines installation metadata that is required to construct commands for the external tool.
+
+For example:
+
+```python
 from dataclasses import dataclass
 from pathlib import Path
 
-
-@dataclass(frozen=True)
-class CondaRunner:
-    """Execute pyuvsim within a conda environment."""
-
-    conda_sh: str
-    """Command to source conda (e.g., 'source /path/to/conda.sh')."""
-
-    conda_env: str
-    """Name of the conda environment."""
+from valska.external_tools.common.runner import ToolInstall
 
 
 @dataclass(frozen=True)
-class ContainerRunner:
-    """Execute pyuvsim within an Apptainer/Singularity container."""
-
-    container_image: Path
-    """Path to the container image (.sif file)."""
-
-    container_bind: str | None = None
-    """Bind mount specification (e.g., '/data:/data,/scratch:/scratch')."""
+class MyToolInstall(ToolInstall):
+    run_script: Path
 ```
+
+or:
+
+```python
+@dataclass(frozen=True)
+class MyToolInstall(ToolInstall):
+    run_module: str
+    run_function: str
+```
+
+Subclass `ToolInstall` only when the external tool needs additional installation metadata beyond the common framework.
+
+Examples:
+
+- BayesEoR stores a run script path.
+- pyuvsim stores a Python module and function to execute.
+
+If no tool-specific installation metadata is required, use `ToolInstall` directly.
+
+
 
 ### 4.8 Main prepare function
 
@@ -666,7 +668,7 @@ def main(argv: list[str] | None = None) -> int:
             conda_env=tool_config.get("conda_env", "pyuvsim"),
         )
 
-        # Build SLURM config with overrides
+        # Build Slurm config with overrides
         slurm_config = build_slurm_config(tool_config, args)
 
         # Resolve config path
@@ -727,248 +729,391 @@ if __name__ == "__main__":
 
 The submit phase:
 
-1. Validates the run directory exists and is prepared
-2. Reads the manifest
-3. Submits SLURM jobs
-4. Records job IDs in `jobs.json`
+- Validates that the run directory exists and has been prepared.
+- Loads and validates `manifest.json`.
+- Resolves workflow stages.
+- Submits jobs through Slurm.
+- Records submission metadata in `jobs.json`.
+- Tracks submission history.
 
-### 5.2 Core submit logic
+Most of this functionality is now provided by the shared submission framework in:
 
 ```python
-# filepath: src/valska/external_tools/pyuvsim/submit.py
+valska.external_tools.common.submit
+```
 
-from __future__ import annotations
+The common module owns the generic submission workflow:
 
-import json
-import re
-import subprocess
+- `RunOptions` provides shared submission options, including `sbatch_exe`, `dry_run`, `force` and dependency handling. Tool-specific options can extend this class.
+- `Stage` represents a submission stage and holds the method responsible for preparing and submitting that stage.
+- `StageType` provides a common base for defining tool-specific stage collections.
+- `JobsFile` defines the common structure and merge behaviour for submission records, while allowing tools to add their own metadata fields.
+- `SubmitPlan` provides the shared representation of a prepared run, including its paths, manifest and jobs record. It also provides common methods for loading, merging and writing submission metadata.
+- `submit_tool_run()` implements the overall submission orchestration.
+- `run_sbatch()` centralises invocation of Slurm's sbatch, including dependency handling, dry-run support, job ID extraction and error reporting.
+
+This means that the common layer handles the submission lifecycle without needing to understand the internal stages or requirements of a particular tool.
+
+Tool integrations are responsible for defining stages, dependencies, installation-specific behaviour, and tool-specific submission options.
+
+---
+
+### 5.2 RunOptions
+
+Tools should define a `RunOptions` subclass only when additional submission options are required.
+
+Example:
+
+```python
 from dataclasses import dataclass
-from datetime import datetime, timezone
-from pathlib import Path
-from typing import Any
+
+from valska.external_tools.common.submit import RunOptions
 
 
-class SubmissionError(RuntimeError):
-    """Raised when SLURM submission fails."""
-    pass
+@dataclass
+class MyToolRunOptions(RunOptions):
+    my_option: str = "default"
+```
+
+The shared framework already provides common submission options:
+
+```text
+sbatch_exe
+dry_run
+force
+depend_afterok
+record
+```
+
+Tool-specific options should be limited to behaviour unique to the tool.
+
+#### Persisting custom RunOptions fields
+
+Additional fields may be persisted to `jobs.json` by extending
+`output_fields`.
+
+Example:
+
+```python
+from typing import ClassVar
 
 
-_JOBID_RE = re.compile(r"Submitted\s+batch\s+job\s+(\d+)", re.IGNORECASE)
+@dataclass
+class MyToolRunOptions(RunOptions):
+    hypothesis: str = "both"
 
+    output_fields: ClassVar[dict[str, str]] = {
+        **RunOptions.output_fields,
+        "hypothesis": "hypothesis",
+    }
+```
 
-def _utc_now_iso() -> str:
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+The dictionary maps:
 
+- key = attribute name on the `RunOptions` object
+- value = field name written to `jobs.json`
 
-def load_manifest(run_dir: Path) -> dict[str, Any]:
-    """Load and validate manifest.json."""
-    manifest_path = run_dir / "manifest.json"
-    if not manifest_path.exists():
-        raise SubmissionError(
-            f"Manifest not found: {manifest_path}\n"
-            f"Hint: Run 'valska-pyuvsim-prepare' first."
+Fields that are not listed in `output_fields` remain runtime-only and are not written to `jobs.json`.
+
+Tool integrations should only redefine `output_fields` when adding new fields. The mapping defined by `RunOptions` is inherited automatically.
+
+Many tools do not require a custom `RunOptions` subclass at all and may use `RunOptions` directly.
+
+---
+
+### 5.3 JobsFile customisation 
+
+The shared framework stores submission metadata in `jobs.json`. The common `JobsFile` class defines the standard submission metadata, while tool-specific subclasses can introduce additional fields.
+For example, for BayesEoR, `BayesEoRJobsFile` adds the `hypothesis` field, and `BayesEoRRunOptions` adds the corresponding submission option.
+The common merge implementation preserves existing metadata, updates the jobs associated with the stages being submitted, and appends each invocation to a submission history.
+This retains a durable record of submissions without requiring each tool to implement its own jobs-file management.
+
+Most tools should use the shared implementation directly: 
+
+```python 
+from valska.external_tools.common.submit import JobsFile 
+
+jobs_file = JobsFile() 
+
+``` 
+
+Subclass `JobsFile` only when additional top-level fields must be stored in `jobs.json`. 
+
+Example: 
+
+```python 
+class MyToolJobsFile(JobsFile): 
+    extra_fields = [ 
+        ("hypothesis", ""), 
+    ] 
+``` 
+
+This causes additional metadata to be included in the jobs file. If no additional `jobs.json` fields are required, a tool-specific `JobsFile` subclass should not be created.
+
+### 5.4 Defining stages
+
+Workflows are represented as collections of stages.
+
+A stage corresponds to an independently submittable workflow component such as:
+
+```text
+simulate
+beamcheck
+cpu_precompute
+```
+
+`StageType` acts as a container for all workflow stages belonging to a tool. Each class attribute is a `Stage` instance. These stage definitions are later selected by `SubmitPlan.resolve_stages()`. `StageType` subclasses behave as enums whose values are `Stage` instances. `resolve_stages()` therefore usually returns `[member.value for member in ...]`.
+
+Workflow stages are defined as `Stage` objects stored on a `StageType` subclass. Each `Stage` references a stage method implementing the tool-specific submission logic.
+
+The following shows a basic example:
+
+```python
+from valska.external_tools.common.submit import Stage, StageType
+
+class MyStageType(StageType):
+    @staticmethod
+    def stage1_method(
+        plan: MySubmitPlan,
+        result: dict[str, Any],
+    ) -> dict[str, Any]:
+
+        jobid, cmd = run_sbatch(
+            plan.stage1_script,
+            sbatch_exe=plan.options.sbatch_exe,
+            dry_run=plan.options.dry_run,
         )
 
-    with manifest_path.open() as f:
-        return json.load(f)
+        result["commands"].append(cmd)
+        result["jobs"]["stage1"] = {
+            "script": str(plan.stage1_script),
+            "job_id": jobid,
+        }
 
+        return result
+    
+    @staticmethod
+    def stage2_method(
+        plan: MySubmitPlan,
+        result: dict[str, Any],
+    ) -> dict[str, Any]:
+        ...
+        return result
 
-def submit_pyuvsim_run(
-    run_dir: Path,
-    *,
-    stage: str = "all",
-    dry_run: bool = False,
-    resubmit: bool = False,
-    sbatch: str = "sbatch",
-) -> dict[str, Any]:
-    """
-    Submit a prepared pyuvsim run to SLURM.
+    STAGE1 = Stage(name="stage1", method=stage1_method)
+    STAGE2 = Stage(name="stage2", method=stage2_method)
 
-    Parameters
-    ----------
-    run_dir
-        Path to prepared run directory.
-    stage
-        Stage to submit ('simulate' or 'all').
-    dry_run
-        If True, print commands without executing.
-    resubmit
-        If True, archive existing jobs.json before submitting.
-    sbatch
-        Path to sbatch executable.
+```
 
-    Returns
-    -------
-    dict with job submission details.
-    """
-    run_dir = Path(run_dir).resolve()
+Stage methods should:
 
-    # Validate run directory
-    if not run_dir.exists():
-        raise SubmissionError(f"Run directory not found: {run_dir}")
+- Submit jobs.
+- Update job records in the `result` dictionary.
+- Record commands in the `result` dictionary.
+- Return the updated `result` structure.
 
-    manifest = load_manifest(run_dir)
+The shared framework handles `jobs.json` persistence, history recording, and common metadata automatically.
 
-    # Handle resubmission
-    jobs_path = run_dir / "jobs.json"
-    if jobs_path.exists() and not resubmit:
-        raise SubmissionError(
-            f"jobs.json already exists: {jobs_path}\n"
-            f"Use --resubmit to archive and resubmit."
-        )
+If a stage requires more specialised dependency logic, this should be defined in the stage method. For example, the GPU stage required by BayesEoR establishes a dependency on previously completed CPU precomputation outputs, verified by checking for the required matrix files.
 
-    if jobs_path.exists() and resubmit:
-        archive_path = run_dir / f"jobs_{_utc_now_iso().replace(':', '')}.json"
-        jobs_path.rename(archive_path)
+---
 
-    # Find submit script
-    submit_script = run_dir / "submit_simulate.sh"
-    if not submit_script.exists():
-        raise SubmissionError(f"Submit script not found: {submit_script}")
+### 5.5 Creating a SubmitPlan
 
-    # Build submission command
-    cmd = [sbatch, str(submit_script)]
+Each tool implements its own subclass of `SubmitPlan`, which acts as the adapter between the common submission framework and that tool's prepared run directory.
 
-    if dry_run:
-        print(f"[DRY RUN] Would execute: {' '.join(cmd)}")
-        job_id = None
-    else:
-        result = subprocess.run(
-            cmd,
-            capture_output=True,
-            text=True,
-            cwd=run_dir,
-        )
+The `SubmitPlan` is responsible for:
 
-        if result.returncode != 0:
-            raise SubmissionError(
-                f"sbatch failed with code {result.returncode}:\n{result.stderr}"
-            )
+- Resolving the requested stages.
+- Reading the run manifest and locating the relevant submission scripts.
+- Resolving and normalising artefact paths.
+- Providing tool-specific information required during submission.
+- Checking existing `jobs.json` records to prevent accidental duplicate submissions, unless explicitly overridden with `--force`.
 
-        match = _JOBID_RE.search(result.stdout)
-        if not match:
-            raise SubmissionError(
-                f"Could not parse job ID from sbatch output:\n{result.stdout}"
-            )
+The common framework can therefore operate on any tool-specific plan without needing to know how that tool organises its artefacts.
 
-        job_id = match.group(1)
-        print(f"Submitted job {job_id}")
+Typical structure:
 
-    # Write jobs.json
-    jobs_record = {
-        "schema_version": "1.0",
-        "run_dir": str(run_dir),
-        "manifest": str(run_dir / "manifest.json"),
-        "sbatch": sbatch,
-        "dry_run": dry_run,
-        "submitted_utc": _utc_now_iso(),
-        "stage": stage,
-        "jobs": {
-            "simulate": {
-                "job_id": job_id,
-                "script": str(submit_script),
-                "dependency": None,
-            },
-        },
-        "commands": [" ".join(cmd)],
+```python
+class MyToolSubmitPlan(
+    SubmitPlan[MyToolRunOptions]
+):
+    ...
+```
+
+Tool-specific plans should focus on workflow semantics rather than generic submission orchestration.
+
+#### `resolve_stages()`
+
+Maps a user-selected stage identifier into the workflow stages that should execute.
+
+Example for pyuvsim:
+
+```python
+def resolve_stages(self, stage: str) -> list[Stage]:
+    """Resolve Pyuvsim stages"""
+
+    # These are the possible stages for this module
+    stages = {
+        "simulate": [PyuvsimStageType.SIMULATE],
+        "all": [PyuvsimStageType.SIMULATE],
     }
 
-    if not dry_run:
-        with jobs_path.open("w") as f:
-            json.dump(jobs_record, f, indent=2)
-
-    return jobs_record
+    try:
+        return [stage_type.value for stage_type in stages[stage]]
+    except KeyError:
+        raise InvalidArgumentError(
+            f"Unknown Pyuvsim submission stage: {stage}"
+        )
 ```
 
-### 5.3 Submit CLI
+This method should be deterministic and easy to test.
+
+#### `check_no_existing_jobs()`
+
+Provides tool-specific duplicate-submission validation.
+
+Example:
 
 ```python
-# filepath: src/valska/external_tools/pyuvsim/cli_submit.py
-
-#!/usr/bin/env python3
-"""CLI entry point for valska-pyuvsim-submit."""
-
-from __future__ import annotations
-
-import argparse
-import sys
-from pathlib import Path
-
-from .submit import SubmissionError, submit_pyuvsim_run
-
-
-def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
-        prog="valska-pyuvsim-submit",
-        description="Submit a prepared pyuvsim run to SLURM.",
-    )
-
-    parser.add_argument(
-        "run_dir",
-        type=Path,
-        help="Path to prepared run directory.",
-    )
-
-    parser.add_argument(
-        "--stage",
-        default="all",
-        choices=["simulate", "all"],
-        help="Stage to submit (default: all).",
-    )
-
-    parser.add_argument(
-        "--dry-run",
-        action="store_true",
-        help="Print commands without executing.",
-    )
-
-    parser.add_argument(
-        "--resubmit",
-        action="store_true",
-        help="Archive existing jobs.json and resubmit.",
-    )
-
-    parser.add_argument(
-        "--sbatch",
-        default="sbatch",
-        help="Path to sbatch executable.",
-    )
-
-    return parser
-
-
-def main(argv: list[str] | None = None) -> int:
-    """Main entry point."""
-    parser = build_parser()
-    args = parser.parse_args(argv)
-
-    try:
-        result = submit_pyuvsim_run(
-            run_dir=args.run_dir,
-            stage=args.stage,
-            dry_run=args.dry_run,
-            resubmit=args.resubmit,
-            sbatch=args.sbatch,
-        )
-
-        if args.dry_run:
-            print("\n[DRY RUN] No jobs submitted.")
-        else:
-            print(f"\njobs.json written to: {args.run_dir / 'jobs.json'}")
-
-        return 0
-
-    except SubmissionError as e:
-        print(f"ERROR: {e}", file=sys.stderr)
-        return 3 if "not found" in str(e).lower() else 4
-    except Exception as e:
-        print(f"ERROR: {e}", file=sys.stderr)
-        return 1
-
-
-if __name__ == "__main__":
-    sys.exit(main())
+def check_no_existing_jobs(self, force: bool) -> None:
+    ...
 ```
+
+This is typically used when a tool needs special handling beyond the default `jobs.json` checks provided by the shared framework.
+
+#### Additional customisation
+
+SubmitPlan subclasses may also:
+
+- Define a custom JobsFile.
+- Resolve tool-specific artefact paths.
+- Expose stage-specific helper properties.
+- Apply additional submission validation.
+
+
+---
+
+#### 5.6 Stage resolution
+
+The SubmitPlan determines which stages execute for a given stage selection.
+
+Example:
+
+```python
+{
+    "simulate": [SIMULATE],
+    "beamcheck": [BEAMCHECK],
+    "all": [SIMULATE, BEAMCHECK],
+}
+```
+
+This allows individual stage submission while preserving explicit workflow ordering.
+
+Stage resolution should be deterministic and testable.
+
+### Stages versus execution modes
+
+Stages represent workflow concepts.
+
+Examples:
+
+```text
+simulate
+beamcheck
+cpu_precompute
+```
+
+Execution modes represent the Slurm resource profile required to execute a command.
+
+Common modes are:
+
+```text
+cpu
+gpu
+```
+
+These concepts are independent.
+
+For example:
+
+```text
+Stage: simulate
+Mode : cpu
+```
+
+and:
+
+```text
+Stage: gpu
+Mode : gpu
+```
+
+The stage determines workflow ordering and submission behaviour.
+
+The mode determines how the Slurm script is rendered and what resources are requested.
+
+A stage name and a mode name are not required to match.
+
+Note that a stage can submit multiple Slurm jobs - for example the two hypothesis for BayesEoR `gpu` stage: `signal_fit` and `no_signal`. These are defined in the run method defined in the `StageType` class.
+
+---
+
+#### 5.7 Using the shared submission framework
+
+Submission is normally performed using:
+
+```python
+submit_tool_run(...)
+```
+
+The framework automatically handles:
+
+- Manifest loading.
+- Stage execution.
+- `jobs.json` generation.
+- Submission history.
+- Dry-run support.
+- Duplicate submission protection.
+- Force resubmission.
+- Dependency handling.
+
+Tool implementations should focus on workflow behaviour rather than submission plumbing.
+
+---
+
+#### 5.8 Submit CLI
+
+The submit CLI is responsible for:
+
+- Parsing user arguments.
+- Constructing `RunOptions`.
+- Selecting stages.
+- Invoking the tool submission plan.
+
+Typical flow:
+
+```python
+options = MyToolRunOptions(
+    sbatch_exe=args.sbatch,
+    dry_run=args.dry_run,
+)
+
+submit_tool_run(
+    run_dir=args.run_dir,
+    stage_id=args.stage,
+    submit_plan=MyToolSubmitPlan,
+    options=options,
+)
+```
+
+The CLI should not directly implement:
+
+- Submission orchestration.
+- `jobs.json` handling.
+- History tracking.
+- Stage execution logic.
+
 
 ---
 
@@ -995,7 +1140,7 @@ pyuvsim:
   # Default template
   default_template: hera_validation.yaml
 
-  # SLURM defaults for simulate stage
+  # Slurm defaults for simulate stage
   slurm_defaults:
     partition: cpu
     time: "04:00:00"
@@ -1017,7 +1162,7 @@ def build_slurm_config(
     args: argparse.Namespace,
 ) -> dict[str, Any]:
     """
-    Build SLURM configuration with defaults and overrides.
+    Build Slurm configuration with defaults and overrides.
 
     Hardcoded defaults (overridden by runtime_paths.yaml, then CLI):
         - time: "04:00:00"
@@ -1164,23 +1309,18 @@ pyuvsim integration for ValSKA.
 
 Primary entry points:
 - prepare_pyuvsim_run: Prepare a simulation run directory.
-- submit_pyuvsim_run: Submit a prepared run to SLURM.
 - get_template_path: Access shipped simulation templates.
 """
 
-from .runner import CondaRunner, ContainerRunner
+from .constants import TOOL_NAME
 from .setup import prepare_pyuvsim_run
-from .submit import SubmissionError, submit_pyuvsim_run
 from .templates import get_template_path, list_templates
 
 __all__ = [
     "prepare_pyuvsim_run",
-    "submit_pyuvsim_run",
-    "SubmissionError",
     "get_template_path",
     "list_templates",
-    "CondaRunner",
-    "ContainerRunner",
+    "TOOL_NAME",
 ]
 ```
 
@@ -1188,154 +1328,67 @@ __all__ = [
 
 ## 9. Testing
 
-### 9.1 Required tests
+Create tests in:
 
-Create tests in `tests/external_tools/pyuvsim/`:
-
-```python
-# filepath: tests/external_tools/pyuvsim/test_prepare.py
-
-import pytest
-from pathlib import Path
-
-from valska.external_tools.pyuvsim import (
-    prepare_pyuvsim_run,
-    CondaRunner,
-)
-
-
-class TestPrepareDryRun:
-    """Test prepare with --dry-run."""
-
-    def test_dry_run_creates_no_files(self, tmp_path):
-        """Verify dry run does not create any files."""
-        results_root = tmp_path / "results"
-
-        result = prepare_pyuvsim_run(
-            run_id="test_001",
-            results_root=results_root,
-            telescope="HERA",
-            observation_id="test",
-            config_path=Path("dummy.yaml"),
-            runner=CondaRunner("source conda.sh", "pyuvsim"),
-            slurm_config={},
-            dry_run=True,
-        )
-
-        assert result["dry_run"] is True
-        assert not results_root.exists()
-
-
-class TestPrepareExecution:
-    """Test actual prepare execution."""
-
-    def test_creates_run_directory(self, tmp_path):
-        """Verify run directory is created with expected contents."""
-        results_root = tmp_path / "results"
-        config_file = tmp_path / "config.yaml"
-        config_file.write_text("test: config")
-
-        result = prepare_pyuvsim_run(
-            run_id="test_001",
-            results_root=results_root,
-            telescope="HERA",
-            observation_id="obs1",
-            config_path=config_file,
-            runner=CondaRunner("source conda.sh", "pyuvsim"),
-            slurm_config={"time": "01:00:00"},
-            dry_run=False,
-        )
-
-        run_dir = result["run_dir"]
-        assert run_dir.exists()
-        assert (run_dir / "manifest.json").exists()
-        assert (run_dir / "submit_simulate.sh").exists()
-        assert (run_dir / "config.yaml").exists()
-
-    def test_manifest_has_required_fields(self, tmp_path):
-        """Verify manifest contains all required fields."""
-        import json
-
-        results_root = tmp_path / "results"
-        config_file = tmp_path / "config.yaml"
-        config_file.write_text("test: config")
-
-        result = prepare_pyuvsim_run(
-            run_id="test_001",
-            results_root=results_root,
-            telescope="HERA",
-            observation_id="obs1",
-            config_path=config_file,
-            runner=CondaRunner("source conda.sh", "pyuvsim"),
-            slurm_config={},
-            dry_run=False,
-        )
-
-        manifest = json.loads(result["manifest"].read_text())
-
-        # Required fields per spec §6.1.3
-        assert manifest["tool"] == "pyuvsim"
-        assert "created_utc" in manifest
-        assert "valska_version" in manifest
-        assert manifest["run_id"] == "test_001"
-        assert "run_dir" in manifest
-        assert "results_root" in manifest
+```text
+tests/external_tools/<tool>/
 ```
 
-### 9.2 Test configuration resolution
+Tool-specific tests should focus on behaviour that is unique to the tool.
+
+### setup.py
+
+- Configuration generation.
+- Manifest generation.
+- Artefact registration.
+- Command generation.
+- Run-directory creation.
+
+### submit.py
+
+- Stage definitions.
+- Stage ordering.
+- Dependency handling.
+- Manifest interpretation.
+- Tool-specific options.
+- Tool-specific submission behaviour.
+
+### CLI
+
+- Argument parsing.
+- Configuration resolution.
+- Error handling.
+- Exit codes.
+
+Behaviour provided by shared infrastructure is tested in the common test suites rather than duplicated across every tool. 
+Where common tests require tool specific inputs (e.g. `SubmitPlan`, `RunOptions`, stage names), these are suplied as parameters - for example:
 
 ```python
-# filepath: tests/external_tools/pyuvsim/test_config.py
-
-import pytest
-
-from valska.external_tools.pyuvsim.cli_prepare import (
-    build_slurm_config,
+@pytest.mark.parametrize(
+    "tool_name, submit_plan, options_cls, stage_id",
+    [
+        ("bayeseor", BayesEoRSubmitPlan, BayesEoRRunOptions, "cpu"),
+        ("pyuvsim", PyuvsimSubmitPlan, RunOptions, "simulate"),
+    ],
 )
-
-
-class TestConfigResolution:
-    """Test configuration hierarchy."""
-
-    def test_cli_overrides_config(self):
-        """CLI arguments take precedence over config file."""
-        tool_config = {
-            "slurm_defaults": {
-                "partition": "default",
-                "time": "04:00:00",
-            }
-        }
-
-        # Simulate CLI args
-        class Args:
-            partition = "override"
-            time = None
-            cpus_per_task = None
-            mem = None
-
-        config = build_slurm_config(tool_config, Args())
-
-        assert config["partition"] == "override"
-        assert config["time"] == "04:00:00"  # from config
-
-    def test_config_overrides_defaults(self):
-        """Config file overrides hardcoded defaults."""
-        tool_config = {
-            "slurm_defaults": {
-                "time": "12:00:00",  # override default 04:00:00
-            }
-        }
-
-        class Args:
-            partition = None
-            time = None
-            cpus_per_task = None
-            mem = None
-
-        config = build_slurm_config(tool_config, Args())
-
-        assert config["time"] == "12:00:00"
+def test_dry_run_does_not_write_jobs_file(
+    tmp_path, tool_name, submit_plan, options_cls, stage_id
+):
+    """Dry-run returns result but does not persist jobs.json."""
+    ...
 ```
+
+Examples of common tests include:
+
+- `jobs.json` persistence.
+- Submission history.
+- Duplicate-submission prevention.
+- Dry-run handling.
+- Common Slurm rendering.
+- Common runner behaviour.
+
+
+
 
 ---
 
@@ -1354,7 +1407,7 @@ Before considering your integration complete, verify:
 - [ ] `--results-root` overrides configured default
 - [ ] Run directory created with correct structure
 - [ ] `manifest.json` includes all required fields
-- [ ] SLURM submit script generated for each stage
+- [ ] Slurm submit script generated for each stage
 - [ ] Exit codes follow specification (0, 1, 2)
 
 ### 10.3 Submit phase
@@ -1370,7 +1423,7 @@ Before considering your integration complete, verify:
 - [ ] Tool section documented in `runtime_paths.yaml`
 - [ ] Hardcoded defaults documented in code
 - [ ] Configuration hierarchy respected (CLI > config > defaults)
-- [ ] SLURM directives nullable (None omits directive)
+- [ ] Slurm directives nullable (None omits directive)
 
 ### 10.5 Testing
 - [ ] Prepare dry-run test
@@ -1381,60 +1434,10 @@ Before considering your integration complete, verify:
 
 ---
 
-## Appendix A: Common patterns
 
-### A.1 Path resolution helper
+## Appendix: Troubleshooting
 
-```python
-def resolve_path(
-    cli_value: Path | None,
-    config_value: str | None,
-    default: Path | None = None,
-    name: str = "path",
-) -> Path:
-    """Resolve a path with precedence: CLI > config > default."""
-    if cli_value is not None:
-        return cli_value
-    if config_value is not None:
-        return Path(config_value)
-    if default is not None:
-        return default
-    raise ValueError(f"No {name} configured.")
-```
-
-### A.2 UTC timestamp helper
-
-```python
-from datetime import datetime, timezone
-
-def utc_now_iso() -> str:
-    """Return current UTC time in ISO 8601 format."""
-    return datetime.now(timezone.utc).isoformat()
-
-def utc_now_compact() -> str:
-    """Return current UTC time in compact format (for filenames)."""
-    return datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-```
-
-### A.3 Safe JSON writing
-
-```python
-import json
-from pathlib import Path
-
-def write_json_atomic(path: Path, data: dict) -> None:
-    """Write JSON atomically to avoid partial writes."""
-    tmp_path = path.with_suffix(".json.tmp")
-    with tmp_path.open("w") as f:
-        json.dump(data, f, indent=2)
-    tmp_path.rename(path)
-```
-
----
-
-## Appendix B: Troubleshooting
-
-### B.1 Entry points not found after installation
+### 1 Entry points not found after installation
 
 **Symptom:** `valska-pyuvsim-prepare: command not found`
 
@@ -1444,7 +1447,7 @@ pip install -e .
 hash -r  # Clear shell command cache
 ```
 
-### B.2 Import errors
+### 2 Import errors
 
 **Symptom:** `ModuleNotFoundError: No module named 'valska.external_tools.pyuvsim'`
 
@@ -1452,7 +1455,7 @@ hash -r  # Clear shell command cache
 1. `__init__.py` exists in the module directory
 2. Package reinstalled after adding module
 
-### B.3 Manifest missing required fields
+### 3 Manifest missing required fields
 
 **Symptom:** Tests fail on manifest validation
 
