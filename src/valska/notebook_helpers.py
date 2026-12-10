@@ -4,12 +4,16 @@ from __future__ import annotations
 
 import io
 import json
-from contextlib import redirect_stdout
+import tempfile
+from collections.abc import Generator
+from contextlib import contextmanager, redirect_stdout
 from os.path import commonpath
-from pathlib import Path
-from typing import Any
+from pathlib import Path, PurePosixPath
+from typing import TYPE_CHECKING, Any
+from urllib.request import urlretrieve
 
 import matplotlib.pyplot as plt
+import numpy
 import pandas as pd
 from IPython.display import HTML, display
 
@@ -22,6 +26,40 @@ from .evidence import (
     calculate_bayes_factor,
     run_complete_bayeseor_analysis,
 )
+
+if TYPE_CHECKING:
+    from pyuvdata import UVData
+
+
+def unpack_shape(arr: numpy.typing.NDArray) -> tuple[int, int, int, int]:
+    """Extract dimensions from data_array with flexible shape handling."""
+    if arr.ndim == 4:
+        # (Nblts, Nspws, Nfreq, Npol)
+        return arr.shape
+    elif arr.ndim == 3:
+        # (Nblts, Nfreq, Npol)
+        nblts, nfreq, npol = arr.shape
+        return nblts, 1, nfreq, npol
+    else:
+        raise ValueError(
+            f"Expected a 3D or 4D visibility array, got shape {arr.shape}"
+        )
+
+
+def extract_vis(
+    uv: UVData, time_idx: int, pol_idx: int, freq_idx: int | None = None
+) -> numpy.typing.NDArray:
+    """Extract visibilities across frequency for a single time."""
+    time_mask = uv.time_array == uv.time_array[time_idx]
+
+    if uv.data_array.ndim == 4:
+        if freq_idx is None:
+            return uv.data_array[time_mask, 0, :, pol_idx]
+        return uv.data_array[time_mask, 0, freq_idx, pol_idx]
+
+    if freq_idx is None:
+        return uv.data_array[time_mask, :, pol_idx]
+    return uv.data_array[time_mask, freq_idx, pol_idx]
 
 
 def extract_airy_point_bayes_factors(
@@ -406,3 +444,49 @@ def run_airy_banter_summary(
         "results": results,
         "summary_df": summary_df,
     }
+
+
+@contextmanager
+def get_reference_data(
+    filename: str,
+    release_tag: str,
+    data_type: str,
+) -> Generator[Path, None, None]:
+    """Read data file from reference repository"""
+
+    urls = {
+        "asset": (
+            "https://github.com/uksrc/ValSKA-reference-data/"
+            f"releases/download/{release_tag}/"
+        ),
+        "catalogue": (
+            "https://raw.githubusercontent.com/uksrc/ValSKA-reference-data/"
+            f"{release_tag}/catalogues/"
+        ),
+        "dataset": (
+            "https://raw.githubusercontent.com/uksrc/ValSKA-reference-data/"
+            f"{release_tag}/datasets/"
+        ),
+    }
+
+    if data_type not in urls:
+        raise ValueError(
+            f"Unknown data_type={data_type!r}. Must be one of {list(urls)}"
+        )
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        # Allow input filename to have local filesystem paths in it
+        relpath = PurePosixPath(filename)
+
+        path = (Path(tmpdir) / relpath).resolve()
+        if not path.is_relative_to(Path(tmpdir).resolve()):
+            raise ValueError(
+                "filename must stay inside the temporary directory"
+            )
+        path.parent.mkdir(parents=True, exist_ok=True)
+
+        url = f"{urls[data_type]}{relpath}"
+
+        urlretrieve(url, path)
+
+        yield path
